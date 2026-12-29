@@ -197,6 +197,7 @@ Off unless you turn it on with `tap talk on`. After it speaks, **hold Right Ctrl
 | Only your name, or titles too | `tap name only`, `tap name mix` |
 | Your name said properly | `tap name Siobhan shi-VAWN` |
 | A project called something else | `tap project "Pizza Tracker"`, in its folder |
+| A project's name said properly | `tap project Drowsea DROW-zee`, in its folder |
 | Another word said properly | `tap pronounce nginx engine-x` |
 | Your own greeting | `tap greetings add "Hey {you}, news on {project}."` |
 

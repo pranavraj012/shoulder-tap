@@ -732,3 +732,17 @@ def test_bubble_looks():
         return (x + 0.05) / (y + 0.05)
     for i, (panel, ink, dim) in enumerate(bubble.THEMES.values()):
         assert all(contrast(panel, c) >= 4.5 for c in (ink, dim, *(pair[i] for pair in bubble.COLORS.values())))  # easy to read
+
+
+def test_project_name_and_sound_together(tmp_path, monkeypatch, sandbox):
+    monkeypatch.chdir(tmp_path)
+    cli.cmd_project(["Drowsea", "DROW-zee"])
+    assert store.load()["pronounce"] == {"Drowsea": "DROW-zee"} and speech.project_name(str(tmp_path)) == "Drowsea"
+    cli.cmd_project(["Nginx Proxy", "EN-jin-ex PROK-see"])
+    assert store.load()["pronounce"]["Nginx Proxy"] == "EN-jin-ex PROK-see" and store.load()["pronounce"]["Drowsea"]
+    cli.cmd_project(["Pizza", "Tracker"])  # a name without quotes still works
+    assert speech.project_name(str(tmp_path)) == "Pizza Tracker" and "Pizza" not in store.load()["pronounce"]
+    cli.cmd_project(["My", "API"])
+    assert speech.project_name(str(tmp_path)) == "My API"
+    with pytest.raises(store.UserError):
+        cli.cmd_project([" "])

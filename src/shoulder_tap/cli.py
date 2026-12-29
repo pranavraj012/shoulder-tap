@@ -548,15 +548,18 @@ def cmd_project(args):
     folder = os.path.normcase(os.getcwd())
     projects = dict(load()["projects"])
     if not args:
-        raise UserError(f'This folder is called "{speech.project_name(folder)}". Change it with: tap project "My App"\nBack to the folder name: tap project off')
+        raise UserError(f'This folder is called "{speech.project_name(folder)}". Change it with: tap project "My App"\nSay how it sounds too: tap project Drowsea DROW-zee\nBack to the folder name: tap project off')
     if args == ["off"]:
         projects.pop(folder, None)
         save(projects=projects)
         ui.ok(f"Back to the folder name: {speech.project_name(os.getcwd())}")
         return
-    projects[folder] = " ".join(args).strip()
-    settings = save(projects=projects)
-    ui.ok(f"It will call this folder {projects[folder]}")
+    sound = args[1] if len(args) == 2 and speech.is_phonetic(args[1]) and re.search("[-/]", args[1]) else ""  # otherwise it's a name typed without quotes
+    projects[folder] = (args[0] if sound else " ".join(args)).strip()
+    if not projects[folder]:
+        raise UserError('Give it a name: tap project "My App"')
+    settings = save(projects=projects, **({"pronounce": load()["pronounce"] | {projects[folder]: sound}} if sound else {}))
+    ui.ok(f"It will call this folder {projects[folder]}" + (f", said {sound}" if sound else ""))
     speech.speak(speech.fill("{you}, this is {project}.", settings), settings=settings)
 
 
