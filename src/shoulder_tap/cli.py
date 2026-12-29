@@ -11,7 +11,7 @@ def interactive():
 
 
 def cmd_status(args):
-    if not CONFIG.exists() or not speech.ready():
+    if not speech.ready():
         ui.panel("Not set up yet. Open a normal terminal and run:\n\n  [bold]tap setup[/]", "tap")
         return
     ui.status(load(), watcher.running(), {n for n in hooks.HOOKS if hooks.enabled(n)})
