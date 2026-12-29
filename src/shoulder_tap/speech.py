@@ -317,8 +317,11 @@ def play(clip, stop=None):
         winmm.waveOutClose(device)
 
 
-def speak(text, voice=None, settings=None, stop=None, before=None):
-    """Play sentence by sentence, preparing the next one while the current one plays. before is a chime to open with."""
+def speak(text, voice=None, settings=None, stop=None, before=None, caption=None):
+    """Play sentence by sentence, preparing the next one while the current one plays. before is a chime to open with.
+
+    caption is called with each sentence and its sound, just before it's played.
+    """
     clips, settings = queue.Queue(), settings or load()
     voice = voice or voices_of(settings)[0]
 
@@ -328,21 +331,24 @@ def speak(text, voice=None, settings=None, stop=None, before=None):
                 if stop and stop.is_set():
                     break
                 if re.search(r"\w", sentence):
-                    clips.put(_prepared.get(_clip_key(sentence, voice, settings)) or synthesize(sentence, voice, settings))
+                    clips.put((sentence, _prepared.get(_clip_key(sentence, voice, settings)) or synthesize(sentence, voice, settings)))
         except Exception as e:
             clips.put(e)
         clips.put(None)
 
     began, first = time.monotonic(), True
     threading.Thread(target=prepare, daemon=True).start()
-    while (clip := clips.get()) is not None:
-        if isinstance(clip, Exception):
-            raise clip
+    while (ready_one := clips.get()) is not None:
+        if isinstance(ready_one, Exception):
+            raise ready_one
+        sentence, clip = ready_one
         if first:
             logging.getLogger("shoulder_tap").info("first sound after %.1fs", time.monotonic() - began)
             first = False
             if before:
                 clip = joined(before, clip)
+        if caption:
+            caption(sentence, clip)
         play(clip, stop)
         if stop and stop.is_set():
             break

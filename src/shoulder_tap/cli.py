@@ -1,7 +1,7 @@
 """The `tap` command."""
 import os, random, shutil, subprocess, sys, time, uuid
 
-from . import chimes, events, hooks, manners, speech, store, styles, ui, watcher
+from . import bubble, chimes, events, hooks, manners, speech, store, styles, ui, watcher
 from .store import CLAUDE, DATA, DEFAULTS, LOG, UserError, for_folder, load, names_of, save, voices_of
 from .voices import VOICES, find, name_of
 
@@ -397,6 +397,24 @@ def cmd_detail(args):
             speech.play(chimes.alone(kind, load()))
     else:
         demo("done")
+
+
+def cmd_bubble(args):
+    settings = load()
+    places = bubble.PLACES
+    if args not in (["on"], ["off"], *([p] for p in places)):
+        raise UserError(f"The bubble is {'on, at the ' + settings['bubble_at'] if settings['bubble'] else 'off'}. Change it with: tap bubble on, or off\nOr choose where: {', '.join(places)}")
+    if args == ["off"]:
+        save(bubble=False)
+        ui.ok("No bubble. You'll only hear it")
+        return
+    settings = save(bubble=True, **({} if args == ["on"] else {"bubble_at": args[0]}))
+    ui.ok(f"It will show what it's saying at the {settings['bubble_at'].replace('-', ' ')} of your main screen")
+    if bubble.full_screen():
+        ui.console.print("  [dim]Something is full screen, so the bubble is staying away for now[/]")
+    voice, folder = voices_of(settings, os.getcwd())[0], os.getcwd()
+    with bubble.Bubble(settings, speech.project_name(folder), name_of(voice)) as b:
+        speech.speak(speech.fill("{you}, this is where you'll see what I'm saying.", settings), voice, settings, caption=b.say)
 
 
 def hear_chime(settings, kinds=("needs", "done")):

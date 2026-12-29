@@ -1,0 +1,173 @@
+"""The little window that shows what it's saying.
+
+It runs as its own program, only while something is being said, so a problem here can't silence the
+voice. It never takes the focus or a click, and stays away while something is full screen.
+"""
+import ctypes, io, json, logging, re, subprocess, sys, time
+from ctypes import wintypes
+from pathlib import Path
+
+PLACES = ("bottom-right", "bottom-left", "top-right", "top-left", "bottom", "top")
+PANEL, INK, DIM, ACCENT = "#1f2226", "#f1efe9", "#8d949c", "#e07a5f"
+STEP = 0.05  # seconds between levels
+SOUND_STARTS = 0.25  # Windows takes about this long to begin playing
+
+
+def full_screen():
+    """A game, film or presentation has the screen. Windows answers this without saying which app it is."""
+    state = ctypes.c_int()
+    ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state))
+    return state.value in (2, 3, 4)
+
+
+def levels(clip):
+    """How loud each moment of a clip is, from 0 to 1, for the moving bars."""
+    import numpy as np
+    from .speech import read_wav
+    audio, rate = read_wav(io.BytesIO(clip))
+    step = int(rate * STEP)
+    peaks = [float(np.abs(audio[i:i + step]).max()) for i in range(0, len(audio), step)]
+    top = max(peaks, default=0) or 1
+    return [round(p / top, 2) for p in peaks]
+
+
+def written(text):
+    """Back to how it's written: "main dot py" is only for the ear."""
+    text = re.sub(r"(?<=\w) dot (?=\w)", ".", text)
+    return text if len(text) <= 220 else text[:220].rsplit(" ", 1)[0] + "…"
+
+
+def place(where, size, area, margin):
+    """Top left corner for a window of this size inside area (left, top, right, bottom)."""
+    (w, h), (left, top, right, bottom) = size, area
+    x = left + margin if "left" in where else right - margin - w if "right" in where else (left + right - w) // 2
+    return x, top + margin if where.startswith("top") else bottom - margin - h
+
+
+class Bubble:
+    """Used by whatever is speaking:  with Bubble(settings, "blog", "Puck") as b: b.say(text, clip)"""
+    last = None
+
+    def __init__(self, settings, project, voice):
+        self.wanted, self.where = settings["bubble"], settings["bubble_at"]
+        self.title, self.process, self.linger = f"{voice}  ·  {project}" if project else voice, None, 0.7
+
+    def __enter__(self):
+        try:
+            if self.wanted and not full_screen():
+                if Bubble.last and Bubble.last.poll() is None:
+                    Bubble.last.kill()  # still fading from the message before
+                self.process = Bubble.last = subprocess.Popen(
+                    [str(Path(sys.executable).with_name("pythonw.exe")), "-m", "shoulder_tap", "_bubble", self.where],
+                    stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            logging.getLogger("shoulder_tap").exception("could not show the bubble")
+        return self
+
+    def _send(self, **note):
+        try:
+            if self.process:
+                self.process.stdin.write(json.dumps(note).encode() + b"\n")
+                self.process.stdin.flush()
+        except OSError:
+            self.process = None  # it has gone; carry on talking
+
+    def say(self, text, clip=None):
+        if self.process:
+            self._send(title=self.title, text=written(text), levels=levels(clip) if clip else [])
+
+    def __exit__(self, *_):
+        self._send(end=self.linger)
+        try:
+            if self.process:
+                self.process.stdin.close()
+        except OSError:
+            pass
+
+
+def main(where):
+    """The window itself. Reads what to show from stdin."""
+    import queue, threading
+    import tkinter as tk
+    from tkinter import font as fonts
+    user32, dwm = ctypes.windll.user32, ctypes.windll.dwmapi
+    ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    notes = queue.Queue()
+
+    def listen():
+        for line in sys.stdin.buffer:
+            notes.put(json.loads(line))
+        notes.put({"end": 0.7})
+
+    threading.Thread(target=listen, daemon=True).start()
+    root = tk.Tk()
+    root.withdraw()
+    root.overrideredirect(True)
+    root.attributes("-topmost", True, "-alpha", 0.0)
+    px = lambda n: round(n * root.winfo_fpixels("1i") / 96)
+    canvas = tk.Canvas(root, bg=PANEL, highlightthickness=0, width=px(430), height=px(90))
+    canvas.pack()
+    small, normal = fonts.Font(family="Segoe UI", size=-px(12)), fonts.Font(family="Segoe UI", size=-px(16))
+    root.update_idletasks()
+    window = int(root.frame(), 16)
+    get, put = user32.GetWindowLongPtrW, user32.SetWindowLongPtrW
+    get.restype, get.argtypes = ctypes.c_ssize_t, [wintypes.HWND, ctypes.c_int]
+    put.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+    # never active, not in the taskbar or Alt+Tab, clicks go through to what's underneath
+    put(window, -20, get(window, -20) | 0x08000000 | 0x80000 | 0x80 | 0x20)
+    dwm.DwmSetWindowAttribute(wintypes.HWND(window), 33, ctypes.byref(ctypes.c_int(2)), 4)  # round corners on Windows 11
+    dwm.DwmSetWindowAttribute(wintypes.HWND(window), 34, ctypes.byref(ctypes.c_int(0x5F7AE0)), 4)  # the accent colour as a thin outline
+    moves = ctypes.c_int(1)
+    user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(moves), 0)  # off if animations are turned off in Windows
+    area = wintypes.RECT()
+    user32.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0)  # the main screen without the taskbar
+    area = (area.left, area.top, area.right, area.bottom)
+    bars, now = [], {"levels": [], "since": 0.0, "from": None, "ends": None, "spot": (0, 0)}
+    began = time.monotonic()
+
+    def show(note):
+        canvas.delete("all")
+        bars[:] = [canvas.create_line(0, 0, 0, 0, fill=ACCENT, width=px(4), capstyle="round") for _ in range(7)]
+        canvas.create_text(px(82), px(15), text=note["title"], font=small, fill=DIM, anchor="nw")
+        words = canvas.create_text(px(82), px(35), text=note["text"], font=normal, fill=INK, anchor="nw", width=px(328))
+        height = max(px(76), canvas.bbox(words)[3] + px(16))
+        canvas.config(height=height)
+        now.update(levels=note["levels"], since=time.monotonic() + SOUND_STARTS, height=height,
+                   spot=place(where, (px(430), height), area, px(20)))
+        if now["from"] is None:
+            now["from"] = time.monotonic()
+            draw()
+            root.deiconify()
+
+    def draw():
+        """Move everything to where it should be at this moment. False when it's time to go."""
+        at = time.monotonic()
+        arriving = min((at - now["from"]) / 0.18, 1) if moves.value else 1
+        leaving = max(0, min((at - now["ends"]) / 0.2, 1)) if now["ends"] else 0
+        eased = 1 - (1 - arriving) ** 3
+        x, y = now["spot"]
+        root.geometry(f"+{x}+{y + round((1 - eased) * px(14)) * (-1 if where.startswith('top') else 1)}")
+        root.attributes("-alpha", 0.97 * eased * (1 - leaving))
+        frame = (at - now["since"]) / STEP
+        for i, bar in enumerate(bars):
+            k = int(frame) - abs(i - 3)  # spreads out from the middle
+            level = now["levels"][k] if 0 <= k < len(now["levels"]) else 0
+            half = px(2) + level * px(17) * (1 - abs(i - 3) * 0.13)
+            canvas.coords(bar, px(22 + i * 7), now["height"] / 2 - half, px(22 + i * 7), now["height"] / 2 + half)
+        return leaving < 1
+
+    def tick():
+        while not notes.empty():
+            note = notes.get()
+            if "end" in note:
+                now["ends"] = now["ends"] or time.monotonic() + note["end"]
+            else:
+                show(note)
+        waiting = now["from"] is None
+        if (now["ends"] if waiting else not draw()) or full_screen() or time.monotonic() - began > 600:
+            root.destroy()
+        else:
+            root.after(16, tick)
+
+    tick()
+    root.mainloop()

@@ -46,6 +46,7 @@ COMMANDS = [
         ("style", "See the ready-made styles"),
         ("style butler", "Use one. tap style undo goes back"),
         ("detail short", "One line. Or chime, or full"),
+        ("bubble on", "Show the words in a small window"),
         ("chime", "The sound before it speaks. See them all"),
         ("chime glow", "Pick one, or your own .wav, or off"),
         ("chime done glow", "A different one for finished tasks"),
@@ -88,6 +89,7 @@ TIPS = [  # (setting that makes it pointless, tip)
     ("calls", "On calls a lot? tap calls quiet"),
     ("style", "Fancy a change? tap style butler"),
     ("voices_here", "Tell projects apart by voice: tap here emma"),
+    ("bubble", "Want to see the words too? tap bubble on"),
     (None, "Want a different sound? tap chime"),
     (None, "Need an hour of peace? tap mute 1h"),
     (None, "Missed what it said? tap again"),
@@ -153,6 +155,8 @@ def status(settings, on, hooks):
     if settings["detail"] != "full":
         t.add_row("Detail", {"short": "one line", "chime": "just a chime"}[settings["detail"]])
     t.add_row("Chime", Text(sounds.summary(settings)))
+    if settings["bubble"]:
+        t.add_row("Bubble", settings["bubble_at"].replace("-", " "))
     t.add_row("Speed", f"{settings['speed']:g}×")
     t.add_row("Calls you", Text(", ".join(names_of(settings))))
     t.add_row("Greetings", str(len(settings["greetings"])))

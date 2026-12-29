@@ -160,6 +160,8 @@ A style sets the voice, speed and wording. You start with the secretary. `tap st
 | Your own sound (a `.wav`, up to 3 seconds) | `tap chime "C:\Sounds\ding.wav"` |
 | It quieter | `tap chime volume 60` |
 
+**See it too:** `tap bubble on` shows the words in a small window while it talks. It never takes a click or your typing, and stays hidden while anything is full screen. `tap bubble top-right` moves it. If you share your screen, others can see it.
+
 **Too chatty?** `tap detail short` keeps it to one line, and `tap detail chime` to a sound. `tap again` gives you the whole message either way.
 
 ## Make it yours
@@ -220,6 +222,7 @@ It is not watching you. Exactly what it looks at:
 |---|---|---|
 | Is Claude's window at the front? | To stay quiet if you're already looking. It's checked once, when Claude needs you or finishes. The answer is yes or no: it doesn't read which other app you're using, or any window title. | `tap look off` |
 | How long since the mouse or keyboard was touched? | To hold messages until you're back. Only the time, never what you typed. | Off unless you run `tap wait on` |
+| Is something full screen? | To keep the bubble off games and films. Windows answers yes or no, not which app it is. | Off unless you run `tap bubble on` |
 | Is any app using the microphone? | To wait until your call is over. It reads the flag behind Windows' own mic icon, and never listens. | Off unless you run `tap calls quiet` |
 | Was the stop key pressed? | Windows reports that one combination, only while it's talking. It can't see your other keys. | `tap hotkey off` |
 | Claude Code's session files on your PC | To find recaps, and when a task began. | `tap stop` |

@@ -39,6 +39,8 @@ DEFAULTS = {
     "chime_on": True,  # a short sound before it speaks
     "chime": {"needs": "wooden", "done": "wooden", "recap": "wooden", "message": "wooden"},  # or "off"
     "chime_volume": 100,
+    "bubble": False,  # show the words in a small window
+    "bubble_at": "bottom-right",
     "voices_here": {},  # folder -> voice or voices
     "pronounce": {},
 }

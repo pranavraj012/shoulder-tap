@@ -1,7 +1,7 @@
 """`tap settings`: everything in one place."""
 from questionary import Choice, Separator
 
-from . import chimes, cli, hooks, styles, ui
+from . import bubble, chimes, cli, hooks, styles, ui
 from .store import load, voices_of
 from .voices import name_of
 from .wizard import Cancelled, ask, choose_voice
@@ -20,6 +20,7 @@ def rows(s):
         ("Tells you about", ", ".join(about) or "nothing", taps),
         ("How much it says", s["detail"], detail),
         ("Chime before it speaks", chimes.summary(s), chime),
+        ("Bubble with the words", s["bubble_at"].replace("-", " ") if s["bubble"] else "off", lambda s: cli.cmd_bubble([pick("Show the words in a small window?", [(p.replace("-", " ").capitalize(), p) for p in bubble.PLACES] + [("Off", "off")])])),
         ("Finished means", f"{s['done_after']:g} min or more", minutes),
         None,
         ("Quiet hours", " to ".join(s["quiet"]) or "off", quiet),

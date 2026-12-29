@@ -10,9 +10,11 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from . import chimes, events, hooks
+from .bubble import Bubble
 from .manners import Interruptible, on_a_call, quiet_reason
-from .speech import common_lines, compose_event, compose_recap, play, prepare_one, shorten, speak, synthesize
+from .speech import common_lines, compose_event, compose_recap, play, prepare_one, project_name, shorten, speak, synthesize
 from .store import CLAUDE, DATA, LOG, UserError, load, voices_of
+from .voices import name_of
 
 LOCK, PID = DATA / "watcher.lock", events.PID
 # Automatic recaps are "away_summary" entries; a typed /recap is a "local_command" entry.
@@ -216,11 +218,13 @@ def watch(stay=False):
                 detail = "full" if say.asked else settings["detail"]
                 text = shorten(say.kind, say.opening, say.rest) if detail == "short" else f"{say.opening} {say.rest}".strip()
                 log.info("chime" if detail == "chime" else f"speaking as {voice}")  # never what it says
-                with Interruptible(settings["hotkey"]) as stop:
+                with Interruptible(settings["hotkey"]) as stop, Bubble(settings, project_name(say.folder) if say.folder else "", name_of(voice)) as bubble:
                     if detail == "chime":
+                        bubble.linger = 5  # there's no voice, so leave time to read it
+                        bubble.say(shorten(say.kind, say.opening, say.rest))
                         play(chimes.alone(say.kind, settings), stop)
                     else:
-                        speak(text, voice, settings, stop, None if say.asked else chimes.before(say.kind, settings))
+                        speak(text, voice, settings, stop, None if say.asked else chimes.before(say.kind, settings), bubble.say)
                 if stop.is_set():
                     log.info("told to stop")
             if not due and tail.folders:

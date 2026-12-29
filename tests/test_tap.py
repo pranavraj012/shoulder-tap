@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from shoulder_tap import chimes, cli, events, hooks, manners, speech, store, styles, voices, watcher
+from shoulder_tap import bubble, chimes, cli, events, hooks, manners, speech, store, styles, voices, watcher
 
 
 @pytest.fixture(autouse=True)
@@ -17,7 +17,7 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(manners, "HUSH", tmp_path / "data/hush")
     said = []
     monkeypatch.setattr(speech, "play", lambda clip, stop=None: None)
-    monkeypatch.setattr(speech, "speak", lambda text, voice=None, settings=None, before=None: said.append((voice, text)))
+    monkeypatch.setattr(speech, "speak", lambda text, voice=None, settings=None, before=None, caption=None: said.append((voice, text)))
     return said
 
 
@@ -521,3 +521,33 @@ def test_chime_and_voice_are_one_clip():
     a, b = speech.to_wav(np.full(2400, 0.5), 24000), speech.to_wav(np.full(4800, 0.25), 24000)
     audio, rate = speech.read_wav(io.BytesIO(speech.joined(a, b)))
     assert rate == 24000 and len(audio) == 2400 + 2400 + 4800 and audio[0] > 0.4 and audio[3000] == 0 and 0.2 < audio[-1] < 0.3
+
+
+def test_bubble_text_and_place():
+    assert bubble.written("Edited main dot py.") == "Edited main.py."
+    assert len(bubble.written("word " * 100)) <= 221
+    area = (0, 0, 1000, 800)
+    spots = {p: bubble.place(p, (400, 100), area, 20) for p in bubble.PLACES}
+    assert spots["bottom-right"] == (580, 680) and spots["top-left"] == (20, 20) and spots["top"] == (300, 20)
+    assert len(set(spots.values())) == 6
+    loud = bubble.levels(chimes.clip("wooden", "needs", store.load()))
+    assert max(loud) == 1 and min(loud) >= 0
+
+
+def test_bubble_setting(monkeypatch):
+    opened = []
+    monkeypatch.setattr(bubble.subprocess, "Popen", lambda *a, **k: opened.append(a) or (_ for _ in ()).throw(OSError("no window")))
+    monkeypatch.setattr(bubble, "full_screen", lambda: False)
+    with bubble.Bubble(store.load(), "blog", "Puck") as b:
+        b.say("Off by default.")
+    assert not opened
+    cli.cmd_bubble(["top"])  # the window can't open, and that must not stop the voice
+    assert opened and store.load()["bubble"] and store.load()["bubble_at"] == "top"
+    opened.clear()
+    monkeypatch.setattr(bubble, "full_screen", lambda: True)
+    with bubble.Bubble(store.load(), "blog", "Puck") as b:
+        b.say("Hidden during a game.")
+    assert not opened
+    cli.cmd_bubble(["off"])
+    with pytest.raises(store.UserError):
+        cli.cmd_bubble(["middle"])
