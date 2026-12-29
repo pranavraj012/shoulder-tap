@@ -88,10 +88,10 @@ def session_pid(session):
 
 def understand(rows, cursor):
     """("box", text, cursor at the start) or ("question", ...) or ("unknown", ...)."""
-    x, y = cursor
-    if any(re.match(r"\s*❯\s*\d+\.\s", r) for r in rows):
+    x, y = cursor  # the marker is ❯ in some terminals and > in others
+    if any(re.match(r"\s*[❯>]\s*\d+\.\s", r) for r in rows):
         return "question", "", False
-    starts = [i for i, r in enumerate(rows) if r.startswith("❯") and i and rows[i - 1].startswith("─")]
+    starts = [i for i, r in enumerate(rows) if r.startswith(("❯", ">")) and i and rows[i - 1].startswith("─")]
     if not starts:
         return "unknown", "", False
     at = starts[-1]

@@ -566,6 +566,10 @@ LINE = "─" * 60
     ([LINE, " Do you want to create a.txt?", " ❯ 1. Yes", "   2. No"], (1, 2), ("question", "", False)),
     ([LINE, "❯\xa0", LINE, "a menu"], (0, 3), ("unknown", "", False)),
     (["PS C:\\> "], (8, 0), ("unknown", "", False)),
+    ([LINE, ">\xa0                    =(✻ ω ✻)=", LINE + "   (_)", "  auto mode"], (2, 1), ("box", "", True)),
+    ([LINE, ">\xa0half a tho", LINE], (12, 1), ("box", "half a tho", False)),
+    ([LINE, " Do you want to create a.txt?", " > 1. Yes", "   2. No"], (1, 2), ("question", "", False)),
+    ([">", "> quoted in an answer", "", LINE, ">\xa0hi", LINE], (4, 4), ("box", "hi", False)),
 ])
 def test_understand_the_screen(rows, cursor, seen):
     assert talk.understand(rows, cursor) == seen
