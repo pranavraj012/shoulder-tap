@@ -2,7 +2,7 @@
 import os, random, shutil, subprocess, sys, time, uuid
 
 from . import events, hooks, manners, speech, styles, ui, watcher
-from .store import CLAUDE, CONFIG, DATA, DEFAULTS, LOG, UserError, for_folder, load, save, voices_of
+from .store import CLAUDE, DATA, DEFAULTS, LOG, UserError, for_folder, load, save, voices_of
 from .voices import VOICES, find, name_of
 
 
@@ -148,7 +148,7 @@ def cmd_name(args):
     others = settings["call_me"]
     ui.ok(f"It will call you {name}" + (f", taking turns with {', '.join(o for o in others if o != name)}" if set(others) - {name} else ""))
     if not interactive():
-        ui.console.print(f"  [dim]Not quite right? Add how it sounds, with capitals where the stress goes. Siobhan, for example, would be:[/] tap name Siobhan shi-VAWN")
+        ui.console.print("  [dim]Not quite right? Add how it sounds, with capitals where the stress goes. Siobhan, for example, would be:[/] tap name Siobhan shi-VAWN")
 
 
 def cmd_pronounce(args):
@@ -185,7 +185,7 @@ def cmd_greetings(args):
             speech.speak(speech.clean(speech.fill(chosen, settings)), settings=settings)
         else:
             save(greetings=items)
-            ui.console.print(f"[green]✓[/] Removed: ", end="")
+            ui.console.print("[green]✓[/] Removed: ", end="")
             ui.console.print(chosen, markup=False)
             if not items:
                 ui.console.print("  [dim]No greetings left, so it goes straight to the recap.[/]")
@@ -513,7 +513,7 @@ def main():
         elif not args:
             cmd_status(args)
         elif args[0] in ("-h", "--help"):
-            cmd_help(args)
+            cmd_help([])
         elif args[1:2] in (["--help"], ["-h"]):  # only right after the command, so tap run npm --help still reaches npm
             cmd_help(args[:1])
         elif args[0] in COMMANDS:

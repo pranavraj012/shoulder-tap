@@ -1,7 +1,7 @@
 """`tap settings`: everything in one place."""
 from questionary import Choice, Separator
 
-from . import cli, hooks, manners, speech, styles, ui
+from . import cli, hooks, styles, ui
 from .store import load, voices_of
 from .voices import name_of
 from .wizard import Cancelled, ask, choose_voice

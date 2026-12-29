@@ -1,5 +1,5 @@
 """When to keep quiet, and how to be interrupted."""
-import ctypes, logging, re, threading, time
+import ctypes, logging, re, threading
 from ctypes import wintypes
 from datetime import datetime
 

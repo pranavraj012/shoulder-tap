@@ -303,6 +303,7 @@ def test_every_command_has_help(monkeypatch, capsys):
     for name in cli.COMMANDS:
         assert PAGES[name][0][:20] in tap(name, "--help") and PAGES[name][0][:20] in tap("help", name)
     assert store.load() == store.DEFAULTS  # asking for help changes nothing
+    assert all("Everyday" in tap(*a) for a in (["--help"], ["-h"], ["help"]))
     assert "take turns" in tap("puck", "--help")
     assert "tap speed" in tap("sped")
     ran = []
