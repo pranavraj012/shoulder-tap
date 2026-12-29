@@ -41,6 +41,8 @@ DEFAULTS = {
     "chime_volume": 100,
     "bubble": False,  # show the words in a small window
     "bubble_at": "bottom-right",
+    "talk": False,  # hold a key to reply, using Claude Code's own dictation
+    "talk_key": "rightctrl+rightalt",
     "voices_here": {},  # folder -> voice or voices
     "pronounce": {},
 }

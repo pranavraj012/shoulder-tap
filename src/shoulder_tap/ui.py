@@ -12,6 +12,7 @@ from . import manners, styles
 from .helptext import PAGES
 from . import chimes as sounds
 from .store import names_of, voices_of
+from .talk import spoken_key
 from .voices import VOICES, name_of
 
 ACCENT = "#e07a5f"
@@ -47,6 +48,8 @@ COMMANDS = [
         ("style butler", "Use one. tap style undo goes back"),
         ("detail short", "One line. Or chime, or full"),
         ("bubble on", "Show the words in a small window"),
+        ("talk on", "Hold a key to reply by voice"),
+        ("talk key mouse4", "Choose the key, or press it: tap talk key"),
         ("chime", "The sound before it speaks. See them all"),
         ("chime glow", "Pick one, or your own .wav, or off"),
         ("chime done glow", "A different one for finished tasks"),
@@ -157,6 +160,8 @@ def status(settings, on, hooks):
     t.add_row("Chime", Text(sounds.summary(settings)))
     if settings["bubble"]:
         t.add_row("Bubble", settings["bubble_at"].replace("-", " "))
+    if settings["talk"]:
+        t.add_row("Reply", f"hold {spoken_key(settings['talk_key'])}")
     t.add_row("Speed", f"{settings['speed']:g}×")
     t.add_row("Calls you", Text(", ".join(names_of(settings))))
     t.add_row("Greetings", str(len(settings["greetings"])))

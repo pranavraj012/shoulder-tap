@@ -48,8 +48,9 @@ class Bubble:
     """Used by whatever is speaking:  with Bubble(settings, "blog", "Puck") as b: b.say(text, clip)"""
     last = None
 
-    def __init__(self, settings, project, voice):
+    def __init__(self, settings, project, voice, pid=0):
         self.wanted, self.where = settings["bubble"], settings["bubble_at"]
+        self.reply = {"pid": pid, "key": settings["talk_key"], "to": project} if pid and settings["talk"] else None
         self.title, self.process, self.linger = f"{voice}  ·  {project}" if project else voice, None, 0.7
 
     def __enter__(self):
@@ -77,7 +78,7 @@ class Bubble:
             self._send(title=self.title, text=written(text), levels=levels(clip) if clip else [])
 
     def __exit__(self, *_):
-        self._send(end=self.linger)
+        self._send(end=self.linger, reply=self.reply)
         try:
             if self.process:
                 self.process.stdin.close()
@@ -122,17 +123,24 @@ def main(where):
     area = wintypes.RECT()
     user32.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0)  # the main screen without the taskbar
     area = (area.left, area.top, area.right, area.bottom)
-    bars, now = [], {"levels": [], "since": 0.0, "from": None, "ends": None, "spot": (0, 0)}
+    bars, now = [], {"levels": [], "since": 0.0, "from": None, "ends": None, "spot": (0, 0), "shown": {}, "live": None}
+    reply = [None]
     began = time.monotonic()
 
     def show(note):
+        now["live"] = note.get("live")
+        if {k: note.get(k) for k in ("title", "text", "hint")} == {k: now["shown"].get(k) for k in ("title", "text", "hint")} and not note.get("levels"):
+            return
+        now["shown"] = note
         canvas.delete("all")
         bars[:] = [canvas.create_line(0, 0, 0, 0, fill=ACCENT, width=px(4), capstyle="round") for _ in range(7)]
         canvas.create_text(px(82), px(15), text=note["title"], font=small, fill=DIM, anchor="nw")
         words = canvas.create_text(px(82), px(35), text=note["text"], font=normal, fill=INK, anchor="nw", width=px(328))
+        if note.get("hint"):
+            words = canvas.create_text(px(82), canvas.bbox(words)[3] + px(6), text=note["hint"], font=small, fill=ACCENT, anchor="nw", width=px(328))
         height = max(px(76), canvas.bbox(words)[3] + px(16))
         canvas.config(height=height)
-        now.update(levels=note["levels"], since=time.monotonic() + SOUND_STARTS, height=height,
+        now.update(levels=note.get("levels", []), since=time.monotonic() + SOUND_STARTS, height=height,
                    spot=place(where, (px(430), height), area, px(20)))
         if now["from"] is None:
             now["from"] = time.monotonic()
@@ -152,19 +160,46 @@ def main(where):
         for i, bar in enumerate(bars):
             k = int(frame) - abs(i - 3)  # spreads out from the middle
             level = now["levels"][k] if 0 <= k < len(now["levels"]) else 0
+            if now["live"] is not None:
+                level = now["live"] * (1 - abs(i - 3) * 0.15)
             half = px(2) + level * px(17) * (1 - abs(i - 3) * 0.13)
             canvas.coords(bar, px(22 + i * 7), now["height"] / 2 - half, px(22 + i * 7), now["height"] / 2 + half)
         return leaving < 1
 
+    def offer(wanted):
+        """Start waiting for the talk key, unless this isn't a moment you could reply."""
+        from .talk import Reply, Session, holder
+        try:
+            session = Session(wanted["pid"])
+            if session.look()[0] != "box":
+                return False
+            reply[0], now["title"] = Reply(session, holder(wanted["key"]), wanted["key"]), f"You  ·  {wanted['to']}"
+            return True
+        except Exception:  # the session has closed, say
+            return False
+
     def tick():
         while not notes.empty():
             note = notes.get()
+            if note.get("reply") and not now["ends"] and now["shown"] and offer(note["reply"]):
+                continue
             if "end" in note:
+                if reply[0]:
+                    continue  # it closes when the reply is over
                 now["ends"] = now["ends"] or time.monotonic() + note["end"]
             else:
                 show(note)
+        if reply[0]:
+            view = reply[0].step()
+            if view is None:
+                reply[0], now["ends"] = None, time.monotonic()
+            else:
+                show({"title": now["title"] if "text" in view else now["shown"]["title"], "text": view.get("text", now["shown"]["text"]),
+                      "hint": view["hint"], "live": view.get("level")})
         waiting = now["from"] is None
-        if (now["ends"] if waiting else not draw()) or full_screen() or time.monotonic() - began > 600:
+        if reply[0] and full_screen():
+            reply[0].abandon()
+        if (now["ends"] if waiting else not draw()) or full_screen() or time.monotonic() - began > 900:
             root.destroy()
         else:
             root.after(16, tick)

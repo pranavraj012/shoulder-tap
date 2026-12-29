@@ -1,7 +1,7 @@
 """The `tap` command."""
 import os, random, shutil, subprocess, sys, time, uuid
 
-from . import bubble, chimes, events, hooks, manners, speech, store, styles, ui, watcher
+from . import bubble, chimes, events, hooks, manners, speech, store, styles, talk, ui, watcher
 from .store import CLAUDE, DATA, DEFAULTS, LOG, UserError, for_folder, load, names_of, save, voices_of
 from .voices import VOICES, find, name_of
 
@@ -219,7 +219,7 @@ def deliver(message):
     if not watcher.running():
         return False
     now = time.time()
-    events.leave({"kind": "message", "message": message, "cwd": os.getcwd(), "key": f"message {uuid.uuid4()}", "at": now})
+    events.leave({"kind": "message", "message": message, "cwd": os.getcwd(), "key": f"message {uuid.uuid4()}", "at": now, "pid": int(os.environ.get("CLAUDE_PID") or 0)})
     return True
 
 
@@ -405,8 +405,8 @@ def cmd_bubble(args):
     if args not in (["on"], ["off"], *([p] for p in places)):
         raise UserError(f"The bubble is {'on, at the ' + settings['bubble_at'] if settings['bubble'] else 'off'}. Change it with: tap bubble on, or off\nOr choose where: {', '.join(places)}")
     if args == ["off"]:
-        save(bubble=False)
-        ui.ok("No bubble. You'll only hear it")
+        save(bubble=False, talk=False)
+        ui.ok("No bubble. You'll only hear it" + (", and hold to talk is off too, because it needs the bubble" if settings["talk"] else ""))
         return
     settings = save(bubble=True, **({} if args == ["on"] else {"bubble_at": args[0]}))
     ui.ok(f"It will show what it's saying at the {settings['bubble_at'].replace('-', ' ')} of your main screen")
@@ -415,6 +415,46 @@ def cmd_bubble(args):
     voice, folder = voices_of(settings, os.getcwd())[0], os.getcwd()
     with bubble.Bubble(settings, speech.project_name(folder), name_of(voice)) as b:
         speech.speak(speech.fill("{you}, this is where you'll see what I'm saying.", settings), voice, settings, caption=b.say)
+
+
+TALK = """Hold to talk uses Claude Code's own dictation.
+
+While you hold the key, your microphone is on and your voice is sent to Anthropic to be turned into text, the same as /voice. The microphone is off the rest of the time. Everything else in shoulder-tap still runs on your PC.
+
+You need to be signed in to Claude Code with a claude.ai account."""
+
+
+def cmd_talk(args):
+    settings = load()
+    if args[:1] == ["key"]:
+        if args[1:]:
+            key = talk.parse_key("+".join(args[1:]))
+        else:
+            ui.console.print("Hold the key, keys or side mouse button you'd like, for a moment...")
+            key = talk.pressed_key()
+            if not key:
+                raise UserError("I didn't see a key I can use. You can also name it: tap talk key rightctrl")
+            key = talk.parse_key(key)
+        save(talk_key=key)
+        ui.ok(f"Hold {talk.spoken_key(key)} to talk")
+        if "mouse" in key:
+            ui.console.print("  [dim]Other apps still see that button, so a browser may go back or forward too[/]")
+    elif args == ["off"]:
+        save(talk=False)
+        ui.ok("Hold to talk is off")
+    elif args in (["on"], ["on", "--yes"]):
+        if reason := talk.problem():
+            raise UserError(reason)
+        ui.panel(TALK, "talk")
+        if "--yes" not in args:
+            if not interactive():
+                raise UserError("If that's all right, run: tap talk on --yes")
+            if input("Turn it on? [y/N] ").strip().lower() not in ("y", "yes"):
+                return
+        save(talk=True, bubble=True)
+        ui.ok(f"After it speaks, hold {talk.spoken_key(settings['talk_key'])}, talk, and let go to send")
+    else:
+        raise UserError(f"Hold to talk is {'on' if settings['talk'] else 'off'}, with {talk.spoken_key(settings['talk_key'])}. Change it with: tap talk on, tap talk off, or tap talk key")
 
 
 def hear_chime(settings, kinds=("needs", "done")):

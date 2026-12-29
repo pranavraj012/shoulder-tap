@@ -1,7 +1,7 @@
 """`tap settings`: everything in one place."""
 from questionary import Choice, Separator
 
-from . import bubble, chimes, cli, hooks, styles, ui
+from . import bubble, chimes, cli, hooks, styles, talk, ui
 from .store import load, voices_of
 from .voices import name_of
 from .wizard import Cancelled, ask, choose_voice
@@ -21,6 +21,7 @@ def rows(s):
         ("How much it says", s["detail"], detail),
         ("Chime before it speaks", chimes.summary(s), chime),
         ("Bubble with the words", s["bubble_at"].replace("-", " ") if s["bubble"] else "off", lambda s: cli.cmd_bubble([pick("Show the words in a small window?", [(p.replace("-", " ").capitalize(), p) for p in bubble.PLACES] + [("Off", "off")])])),
+        ("Hold to talk", talk.spoken_key(s["talk_key"]) if s["talk"] else "off", talking),
         ("Finished means", f"{s['done_after']:g} min or more", minutes),
         None,
         ("Quiet hours", " to ".join(s["quiet"]) or "off", quiet),
@@ -94,6 +95,10 @@ def chime(s):
     if sound == "own":
         sound = typed("Where is the file?", r"C:\Sounds\ding.wav").strip('"')
     cli.cmd_chime([sound] if kinds == "all" else [kinds, sound])
+
+
+def talking(s):
+    cli.cmd_talk([pick("Hold to talk:", [("Turn it off", "off") if s["talk"] else ("Turn it on", "on"), ("Change the key", "key")])])
 
 
 def minutes(s):

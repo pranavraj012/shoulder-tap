@@ -24,7 +24,7 @@ This runs quietly in the background and speaks up when it matters:
 
 If you're already looking at Claude's window, the first two stay quiet.
 
-- **Private.** The voice runs on your PC, so nothing is sent to a speech service.
+- **Private.** The voice runs on your PC, so nothing is sent to a speech service. (Replying by voice is the one exception. It's off unless you turn it on.)
 - **Free.** No API key, and the voice doesn't use your Claude usage.
 - **Quick.** It starts talking within a second or two, or a little longer when your PC is busy.
 
@@ -164,6 +164,17 @@ A style sets the voice, speed and wording. You start with the secretary. `tap st
 
 **Too chatty?** `tap detail short` keeps it to one line, and `tap detail chime` to a sound. `tap again` gives you the whole message either way.
 
+## Reply by voice
+
+Off unless you turn it on with `tap talk on`. After it speaks, **hold Right Ctrl + Right Alt, talk, and let go**. Your words appear in the bubble, then go to the session that spoke. You never leave the window you're in.
+
+> **While you hold the key, your microphone is on and your voice is sent to Anthropic to be turned into text.** It uses Claude Code's own dictation, the same as `/voice`. The microphone is off the rest of the time.
+
+- **You need** a claude.ai sign-in, and `/voice hold` turned on in Claude Code.
+- **Changed your mind?** Press the key again within 2 seconds of letting go, and nothing is sent.
+- **Another key:** run `tap talk key` and press the one you'd like, such as a side mouse button.
+- **It's careful.** It works for 15 seconds after it speaks. It won't touch text you were typing or answer a question Claude is asking, and it's off while anything is full screen.
+
 ## Make it yours
 
 | You want | Run |
@@ -223,16 +234,18 @@ It is not watching you. Exactly what it looks at:
 | Is Claude's window at the front? | To stay quiet if you're already looking. It's checked once, when Claude needs you or finishes. The answer is yes or no: it doesn't read which other app you're using, or any window title. | `tap look off` |
 | How long since the mouse or keyboard was touched? | To hold messages until you're back. Only the time, never what you typed. | Off unless you run `tap wait on` |
 | Is something full screen? | To keep the bubble off games and films. Windows answers yes or no, not which app it is. | Off unless you run `tap bubble on` |
-| Is any app using the microphone? | To wait until your call is over. It reads the flag behind Windows' own mic icon, and never listens. | Off unless you run `tap calls quiet` |
+| Is any app using the microphone? | To wait until your call is over. It asks Windows' sound system for a yes or no, and never listens. | Off unless you run `tap calls quiet` |
 | Was the stop key pressed? | Windows reports that one combination, only while it's talking. It can't see your other keys. | `tap hotkey off` |
+| Is the talk key held? | Checked for that key only, for 15 seconds after it speaks. | Off unless you run `tap talk on` |
+| The text on Claude Code's screen | To show your words, and to avoid touching anything else. Only when you can reply, and only that session. | Off unless you run `tap talk on` |
 | Claude Code's session files on your PC | To find recaps, and when a task began. | `tap stop` |
 | Is Claude Code still running? | To close itself when you close Claude Code. | `tap start --stay` |
 
-Nothing is sent anywhere. It only goes online to download the voices, and when you run `tap update`. Its log has times, voice names and errors, not what it said.
+Nothing is sent anywhere, except your voice if you turn on [replying by voice](#reply-by-voice). It only goes online to download the voices, and when you run `tap update`. Its log has times, voice names and errors, not what it said.
 
 ## Is it safe to install?
 
-- **Everything runs on your PC.** There's no account, no tracking and no server.
+- **Everything runs on your PC,** apart from [replying by voice](#reply-by-voice), which is off unless you turn it on. There's no account, no tracking and no server of ours.
 - **It doesn't need administrator rights,** and it doesn't touch Windows settings.
 - **All the code is here to read,** and every change is [tested on a fresh Windows machine](https://github.com/pranavraj012/shoulder-tap/actions).
 - **To remove it,** see the end of this page. It takes its hooks and voices with it.

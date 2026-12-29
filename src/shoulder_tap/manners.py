@@ -58,24 +58,63 @@ def quiet_reason(settings, now=None):
 
 
 def on_a_call():
-    """Is any app using the microphone? This reads the flag behind Windows' own mic icon. It never listens."""
-    import winreg
-    root = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
+    """Is any app recording from a microphone? This asks Windows' sound system. It never listens.
 
-    def in_use(path):
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
-                try:
-                    if winreg.QueryValueEx(key, "LastUsedTimeStop")[0] == 0 and winreg.QueryValueEx(key, "LastUsedTimeStart")[0]:
-                        return True
-                except OSError:
-                    pass
-                names = [winreg.EnumKey(key, i) for i in range(winreg.QueryInfoKey(key)[0])]
-        except OSError:
-            return False
-        return any(in_use(path + "\\" + name) for name in names)
+    Windows also keeps a list of apps that used the microphone, but not every app shows up there.
+    """
+    class Guid(ctypes.Structure):
+        _fields_ = [("a", wintypes.DWORD), ("b", wintypes.WORD), ("c", wintypes.WORD), ("d", ctypes.c_ubyte * 8)]
 
-    return in_use(root)
+    ole, things = ctypes.OleDLL("ole32"), []
+
+    def guid(text):
+        g = Guid()
+        ole.CLSIDFromString(ctypes.c_wchar_p(text), ctypes.byref(g))
+        return g
+
+    def call(thing, number, types, *args):
+        table = ctypes.cast(thing, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+        return ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, *types)(table[number])(thing, *args)
+
+    def get(thing, number, types=(), *args):
+        out = ctypes.c_void_p()
+        call(thing, number, (*types, ctypes.c_void_p), *args, ctypes.byref(out))
+        things.append(out)
+        return out
+
+    def count(thing):
+        n = ctypes.c_uint()
+        call(thing, 3, (ctypes.c_void_p,), ctypes.byref(n))
+        return n.value
+
+    try:
+        ole.CoInitializeEx(None, 0)
+    except OSError:
+        pass  # this thread already has it, in another mode
+    try:
+        devices = ctypes.c_void_p()
+        ole.CoCreateInstance(ctypes.byref(guid("{BCDE0395-E52F-467C-8E3D-C4579291692E}")), None, 1,
+                             ctypes.byref(guid("{A95664D2-9614-4F35-A746-DE8DB63617E6}")), ctypes.byref(devices))
+        things.append(devices)
+        microphones = get(devices, 3, (ctypes.c_int, wintypes.DWORD), 1, 1)  # recording devices that are plugged in
+        for i in range(count(microphones)):
+            device = get(microphones, 4, (ctypes.c_uint,), i)
+            manager = get(device, 3, (ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p), ctypes.byref(guid("{77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F}")), 1, None)
+            sessions = get(manager, 5)
+            for j in range(count(sessions)):
+                state = ctypes.c_int()
+                call(get(sessions, 4, (ctypes.c_int,), j), 3, (ctypes.c_void_p,), ctypes.byref(state))
+                if state.value == 1:  # recording now
+                    return True
+        return False
+    except OSError:
+        logging.getLogger("shoulder_tap").exception("could not check the microphone")
+        return False
+    finally:
+        for thing in reversed(things):
+            if thing:
+                table = ctypes.cast(thing, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+                ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(table[2])(thing)
 
 
 # --- the hotkey ------------------------------------------------------------------

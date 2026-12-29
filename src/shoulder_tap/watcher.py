@@ -14,6 +14,7 @@ from .bubble import Bubble
 from .manners import Interruptible, on_a_call, quiet_reason
 from .speech import common_lines, compose_event, compose_recap, play, prepare_one, project_name, shorten, speak, synthesize
 from .store import CLAUDE, DATA, LOG, UserError, load, voices_of
+from .talk import session_pid, talking
 from .voices import name_of
 
 LOCK, PID = DATA / "watcher.lock", events.PID
@@ -24,11 +25,11 @@ AWAY_SECONDS = 120  # no mouse or keyboard for this long means you have left the
 log = logging.getLogger("shoulder_tap")
 
 
-Say = collections.namedtuple("Say", "kind opening rest folder asked", defaults=("", "", False))
+Say = collections.namedtuple("Say", "kind opening rest folder asked pid", defaults=("", "", False, 0))
 
 
 class Tail:
-    """Yields (text, folder, typed) for recaps added to any session transcript after start-up."""
+    """Yields (text, folder, typed, session) for recaps added to any session transcript after start-up."""
 
     def __init__(self, root=CLAUDE / "projects"):
         self.root, self.started, self.seen = root, datetime.now(timezone.utc), set()
@@ -61,7 +62,7 @@ class Tail:
             self.note_folder(data[:end])
             for line in data[:end].splitlines():
                 if any(m in line for m in MARKS) and (recap := self.parse(line)):
-                    yield recap
+                    yield *recap, path.stem
 
     def note_folder(self, data):
         if folders := re.findall(rb'"cwd":("(?:[^"\\]|\\.)*")', data):
@@ -169,8 +170,8 @@ def running():
 
 
 def should_hold(settings):
-    """You've left the PC or you're on a call, and you asked it to wait."""
-    return bool(settings["wait"] and idle_seconds() >= AWAY_SECONDS or settings["calls"] and on_a_call())
+    """You're talking to Claude, or you've left the PC or are on a call and asked it to wait."""
+    return talking() or bool(settings["wait"] and idle_seconds() >= AWAY_SECONDS or settings["calls"] and on_a_call())
 
 
 def watch(stay=False):
@@ -197,12 +198,12 @@ def watch(stay=False):
     while True:
         try:
             settings = load()
-            messages = [(Say("recap", *compose_recap(text, cwd), cwd, typed), cwd, typed) for text, cwd, typed in tail.poll() if typed or settings["recaps"]]
+            messages = [(Say("recap", *compose_recap(text, cwd), cwd, typed, session_pid(session) if settings["talk"] else 0), cwd, typed) for text, cwd, typed, session in tail.poll() if typed or settings["recaps"]]
             for note in events.collect():
                 if note["kind"] == "again":
                     messages.append((last._replace(asked=True), "again", True))
                 else:
-                    messages.append((Say(note["kind"], *compose_event(note), note["cwd"]), note.get("key", note["cwd"]), False))
+                    messages.append((Say(note["kind"], *compose_event(note), note["cwd"], pid=note.get("pid", 0)), note.get("key", note["cwd"]), False))
             waiting = len(inbox.held)
             due = inbox.due(messages, should_hold(settings)) if messages or inbox.held else []
             if len(inbox.held) > waiting:
@@ -218,7 +219,7 @@ def watch(stay=False):
                 detail = "full" if say.asked else settings["detail"]
                 text = shorten(say.kind, say.opening, say.rest) if detail == "short" else f"{say.opening} {say.rest}".strip()
                 log.info("chime" if detail == "chime" else f"speaking as {voice}")  # never what it says
-                with Interruptible(settings["hotkey"]) as stop, Bubble(settings, project_name(say.folder) if say.folder else "", name_of(voice)) as bubble:
+                with Interruptible(settings["hotkey"]) as stop, Bubble(settings, project_name(say.folder) if say.folder else "", name_of(voice), say.pid) as bubble:
                     if detail == "chime":
                         bubble.linger = 5  # there's no voice, so leave time to read it
                         bubble.say(shorten(say.kind, say.opening, say.rest))

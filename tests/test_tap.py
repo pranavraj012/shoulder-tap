@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from shoulder_tap import bubble, chimes, cli, events, hooks, manners, speech, store, styles, voices, watcher
+from shoulder_tap import bubble, chimes, cli, events, hooks, manners, speech, store, styles, talk, voices, watcher
 
 
 @pytest.fixture(autouse=True)
@@ -15,6 +15,9 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(events, "NOTES", tmp_path / "data/events")
     monkeypatch.setattr(events, "PID", tmp_path / "data/watcher.pid")
     monkeypatch.setattr(manners, "HUSH", tmp_path / "data/hush")
+    monkeypatch.setattr(talk, "DATA", tmp_path / "data")
+    monkeypatch.setattr(talk, "TALKING", tmp_path / "data/talking")
+    monkeypatch.setattr(talk, "CLAUDE", tmp_path / "claude")
     said = []
     monkeypatch.setattr(speech, "play", lambda clip, stop=None: None)
     monkeypatch.setattr(speech, "speak", lambda text, voice=None, settings=None, before=None, caption=None: said.append((voice, text)))
@@ -48,7 +51,7 @@ def test_tail_speaks_only_new_complete_recaps(tmp_path):
     assert list(tail.poll()) == []
     with f.open("a") as h:
         h.write(new[40:])
-    assert list(tail.poll()) == [("You did x.", "C:\\x\\my-app", False)]
+    assert list(tail.poll()) == [("You did x.", "C:\\x\\my-app", False, "a")]
     (tmp_path / "p/fork.jsonl").write_text(old + new + entry(text="Fresh."))  # a resumed session copies old entries
     assert [r[0] for r in tail.poll()] == ["Fresh."]
 
@@ -551,3 +554,152 @@ def test_bubble_setting(monkeypatch):
     cli.cmd_bubble(["off"])
     with pytest.raises(store.UserError):
         cli.cmd_bubble(["middle"])
+
+
+LINE = "─" * 60
+
+
+@pytest.mark.parametrize("rows, cursor, seen", [
+    (["❯ old message", LINE, '❯\xa0Try "fix lint errors"          =(✻ ω ✻)=', LINE, "  auto mode"], (2, 2), ("box", 'Try "fix lint errors"', True)),
+    ([LINE, "❯\xa0add dark mode, then run all        \\\\_//", "  of the tests                       =(✻ ω ✻)=", LINE], (14, 2), ("box", "add dark mode, then run all of the tests", False)),
+    ([LINE, "❯\xa0                    =(✻ ω ✻)=", LINE], (2, 1), ("box", "", True)),
+    ([LINE, " Do you want to create a.txt?", " ❯ 1. Yes", "   2. No"], (1, 2), ("question", "", False)),
+    ([LINE, "❯\xa0", LINE, "a menu"], (0, 3), ("unknown", "", False)),
+    (["PS C:\\> "], (8, 0), ("unknown", "", False)),
+])
+def test_understand_the_screen(rows, cursor, seen):
+    assert talk.understand(rows, cursor) == seen
+
+
+class FakeSession:
+    """A message box that hears one word for every few Space repeats."""
+
+    def __init__(self, words="run the tests", text="", at_start=True, suggestion="fix the login", dictation=True):
+        self.heard, self.text, self.home, self.suggestion, self.dictation = words.split(), text, at_start, suggestion, dictation
+        self.sent, self.spaces, self.down, self.kind = [], 0, False, "box"
+
+    def look(self):
+        if self.kind != "box":
+            return self.kind, "", False
+        return "box", self.text.strip() or ("" if self.text else self.suggestion), self.home or not self.text
+
+    def press(self, vk, char, times=1):
+        if vk == 8:
+            self.text = self.text[1:] if self.home and self.text[:1] == "x" else self.text[:-times] if not self.home else self.text
+        elif vk == 13:
+            self.sent.append(self.text)
+            self.text = ""
+        else:
+            self.text, self.home = (char + self.text, True) if self.home and self.text else (char, False)
+
+    def space(self, down):
+        self.down = down
+        if down:
+            self.spaces += 1
+            if not self.dictation:
+                self.text, self.home = self.text + " ", False
+            elif self.spaces % 10 == 0 and self.heard:
+                self.text, self.home = (self.text + " " + self.heard.pop(0)).strip(), False
+
+
+def reply(session, holds, seconds=25, during=None):
+    """Run a reply, holding the key during each (from, to)."""
+    now = [0.0]
+    held = lambda: any(a <= now[0] < b for a, b in holds)
+    r = talk.Reply(session, held, "rightctrl", clock=lambda: now[0], wait=lambda s: now.__setitem__(0, now[0] + s))
+    views = []
+    while now[0] < seconds and (view := r.step()) is not None:
+        views.append(view)
+        if during:
+            during(now[0], r)
+        now[0] += 0.03
+    assert not session.down and not talk.talking()  # never left recording
+    return views
+
+
+def test_reply_is_sent_once_after_a_moment():
+    s = FakeSession()
+    views = reply(s, [(1, 4)])
+    assert s.sent == ["run the tests"] and views[0]["hint"] == "Hold Right Ctrl to reply" and views[-1]["text"] == "Sent"
+    s = FakeSession()
+    reply(s, [(1, 1.2)])  # just a tap
+    assert s.sent == [] and s.spaces == 0
+    s = FakeSession()
+    reply(s, [(16, 20)])  # too late
+    assert s.spaces == 0
+
+
+def test_reply_can_be_cancelled():
+    s = FakeSession()
+    views = reply(s, [(1, 4), (5, 5.5)])
+    assert s.sent == [] and s.text == "" and views[-1]["text"].startswith("Cancelled")
+
+
+@pytest.mark.parametrize("session, says", [
+    (FakeSession(text="please do not del", at_start=False), "already something"),
+    (FakeSession(text="please do not del", at_start=True), "already something"),
+])
+def test_reply_leaves_your_own_text_alone(session, says):
+    views = reply(session, [(1, 4)])
+    assert says in views[-1]["text"] and session.text == "please do not del" and not session.sent and not session.spaces
+
+
+def test_reply_never_answers_a_question():
+    s = FakeSession()
+    s.kind = "question"
+    assert "question" in reply(s, [(1, 4)])[-1]["text"] and not s.sent and not s.spaces
+    s = FakeSession()  # one appears while you're talking
+    def ask(now, r):
+        s.kind = "question" if now > 2.5 else "box"
+    assert "Nothing was sent" in reply(s, [(1, 4)], during=ask)[-1]["text"] and not s.sent
+    s = FakeSession()  # or just before it's sent
+    def ask(now, r):
+        s.kind = "question" if now > 5 else "box"
+    reply(s, [(1, 4)], during=ask)
+    assert not s.sent
+
+
+def test_reply_when_dictation_is_off_or_silent():
+    s = FakeSession(dictation=False)
+    assert "/voice hold" in reply(s, [(1, 6)])[-1]["text"] and s.text.strip() == "" and not s.sent
+    s = FakeSession(words="")
+    assert "didn't catch" in reply(s, [(1, 4)])[-1]["text"] and not s.sent
+
+
+def test_talk_settings(tmp_path, monkeypatch, capsys):
+    (tmp_path / "claude").mkdir(exist_ok=True)
+    with pytest.raises(store.UserError, match="/voice hold"):
+        cli.cmd_talk(["on", "--yes"])
+    settings = tmp_path / "claude/settings.json"
+    settings.write_text('{"voice": {"enabled": true, "mode": "hold"}}')
+    with pytest.raises(store.UserError, match="--yes"):
+        cli.cmd_talk(["on"])  # it explains first
+    assert not store.load()["talk"] and "sent to Anthropic" in " ".join(capsys.readouterr().out.replace("│", " ").split())
+    cli.cmd_talk(["on", "--yes"])
+    assert store.load()["talk"] and store.load()["bubble"]
+    cli.cmd_talk(["key", "Right Ctrl+Right-Alt"])
+    assert store.load()["talk_key"] == "rightctrl+rightalt"
+    for bad in ("space", "a", "enter", "leftctrl", "leftctrl+c", "mouse1", ""):
+        with pytest.raises(store.UserError):
+            cli.cmd_talk(["key", bad])
+    cli.cmd_bubble(["off"])
+    assert not store.load()["talk"]
+    settings.write_text('{"voice": {"enabled": true, "mode": "tap"}}')
+    assert talk.problem()
+    settings.write_text('{"voiceEnabled": true}')
+    assert talk.problem() is None
+
+
+def test_find_the_session(tmp_path):
+    folder = tmp_path / "claude/sessions"
+    folder.mkdir(parents=True)
+    (folder / "12.json").write_text('{"pid": 12, "sessionId": "abc"}')
+    (folder / "13.json").write_text("half a fi")
+    assert talk.session_pid("abc") == 12 and talk.session_pid("nope") == 0
+
+
+def test_nothing_speaks_over_you():
+    assert not watcher.should_hold(store.load())
+    talk.TALKING.parent.mkdir(parents=True, exist_ok=True)
+    talk.TALKING.touch()
+    assert watcher.should_hold(store.load())

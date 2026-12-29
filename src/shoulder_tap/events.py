@@ -26,7 +26,7 @@ def started(transcript, prompt_id):
 
 def note_for(event, settings):
     """The note to leave, or None if this isn't worth a tap."""
-    note = {"cwd": event.get("cwd", ""), "at": time.time()}
+    note = {"cwd": event.get("cwd", ""), "at": time.time(), "pid": int(os.environ.get("CLAUDE_PID") or 0)}
     if event.get("hook_event_name") == "Notification":
         return note | {"kind": "needs"}
     if event.get("hook_event_name") == "Stop":
