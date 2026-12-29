@@ -7,7 +7,8 @@ from shoulder_tap import store, ui
 
 HERE = Path(__file__).parent
 SHOTS = {
-    "status": lambda: ui.status(store.DEFAULTS | {"voice": ["af_heart", "am_puck"]}, True, False),
+    "styles": lambda: ui.style_list("secretary"),
+    "status": lambda: ui.status(store.DEFAULTS | {"voice": ["af_heart", "am_puck"]}, True, {"needs", "done"}),
     "help": ui.commands,
     "voices": lambda: ui.voice_table(["af_heart"]),
 }

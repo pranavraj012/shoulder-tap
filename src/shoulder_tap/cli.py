@@ -1,8 +1,8 @@
 """The `tap` command."""
-import shutil, sys
+import os, random, shutil, subprocess, sys, time, uuid
 
-from . import autostart, speech, ui, watcher
-from .store import CLAUDE, CONFIG, DATA, DEFAULTS, LOG, UserError, load, save, voices_of
+from . import events, hooks, manners, speech, styles, ui, watcher
+from .store import CLAUDE, CONFIG, DATA, DEFAULTS, LOG, UserError, for_folder, load, save, voices_of
 from .voices import VOICES, find, name_of
 
 
@@ -14,13 +14,13 @@ def cmd_status(args):
     if not CONFIG.exists() or not speech.ready():
         ui.panel("Not set up yet. Open a normal terminal and run:\n\n  [bold]tap setup[/]", "tap")
         return
-    ui.status(load(), watcher.running(), autostart.enabled())
+    ui.status(load(), watcher.running(), {n for n in hooks.HOOKS if hooks.enabled(n)})
 
 
 def cmd_setup(args):
     if "--defaults" in args:
         speech.download()
-        save()
+        save(hotkey=manners.free_hotkey(load()["hotkey"]))
         ui.ok("Set up with the default settings. Turn it on with: tap start")
     elif not interactive():
         raise UserError("Setup asks questions, so it needs a normal terminal. Open one and run: tap setup\n"
@@ -30,19 +30,42 @@ def cmd_setup(args):
         wizard.run()
 
 
+def cmd_settings(args):
+    if not interactive():
+        raise UserError("The menu needs a normal terminal, so open one and run: tap settings\nTo see your settings here: tap")
+    from . import menu
+    menu.run()
+
+
+def cmd_update(args):
+    from . import update
+    now, new = update.current(), update.latest()
+    if not update.newer(new, now):
+        ui.ok(f"You have the latest version, {now}")
+        return
+    ui.ok(f"Updating from {now} to {new} in a new window. Your settings are kept")
+    update.start()
+
+
 def cmd_start(args):
     quiet = "--quiet" in args  # used by the Claude Code hook
     if not speech.ready():
         if quiet:
             return
         raise UserError("Not set up yet. Open a normal terminal and run: tap setup")
-    fresh = watcher.start()
+    stay = "--stay" in args
+    if stay:
+        watcher.stop()  # it may be running without --stay
+    fresh, settings = watcher.start(stay), load()
     if not quiet:
-        ui.ok("Recaps are on until you run tap stop or close Claude Code" if fresh else "Recaps are already on")
+        until = "On until you run tap stop, even without Claude Code open" if stay else "On until you run tap stop or close Claude Code"
+        ui.ok(until if fresh else "Already on")
+        if fresh and settings["hotkey"] and not manners.hotkey_free(settings["hotkey"]):
+            ui.console.print(f"  [dim]Another app is using {settings['hotkey']}, so it won't stop the voice. Pick another:[/] tap hotkey {manners.free_hotkey('') or 'pause'}")
 
 
 def cmd_stop(args):
-    ui.ok("Recaps are off" if watcher.stop() else "Recaps are already off")
+    ui.ok("Off" if watcher.stop() else "Already off")
 
 
 def sample(settings):
@@ -97,7 +120,35 @@ def cmd_callme(args):
     if not any("{you}" in g for g in settings["greetings"]):
         ui.console.print("  [dim]None of your greetings contain {you}, so you won't hear this yet.[/]")
     for name in args:
-        speech.speak(speech.fill("Welcome back, {you}.", settings | {"call_me": [name]}), settings=settings)
+        speech.speak(speech.fill("Welcome back, {you}.", settings | {"call_me": [name], "name": ""}), settings=settings)
+
+
+def cmd_name(args):
+    settings = load()
+    if not args:
+        if settings["name"]:
+            sound = settings["pronounce"].get(settings["name"])
+            ui.console.print(f"  {settings['name']}" + (f"  [dim]sounds like[/]  {sound}" if sound else ""))
+        raise UserError("Give your name: tap name Siobhan\nAnd how it sounds, if it needs help: tap name Siobhan shi-VAWN\nTo stop using it: tap name off")
+    if args == ["off"]:
+        save(name="")
+        ui.ok("It won't use your name")
+        return
+    name, sound = args[0].strip(), "-".join(args[1:]).strip()
+    pronounce = settings["pronounce"] | ({name: sound} if sound else {})
+    if interactive():
+        from . import wizard
+        try:
+            pronounce = wizard.settle_name(name, pronounce, voices_of(settings)[0], settings)
+        except wizard.Cancelled:
+            raise UserError("Nothing was changed")
+    else:
+        speech.speak(f"Welcome back, {name}. This is for {name}.", settings=settings | {"pronounce": pronounce})
+    save(name=name, pronounce=pronounce)
+    others = settings["call_me"]
+    ui.ok(f"It will call you {name}" + (f", taking turns with {', '.join(o for o in others if o != name)}" if set(others) - {name} else ""))
+    if not interactive():
+        ui.console.print(f"  [dim]Not quite right? Add how it sounds, with capitals where the stress goes. Siobhan, for example, would be:[/] tap name Siobhan shi-VAWN")
 
 
 def cmd_pronounce(args):
@@ -156,18 +207,246 @@ def cmd_say(args):
     speech.speak(speech.clean(" ".join(args)))
 
 
+def deliver(message):
+    """Pass a message to the watcher. False if it isn't running."""
+    if not watcher.running():
+        return False
+    now = time.time()
+    events.leave({"kind": "message", "message": message, "cwd": os.getcwd(), "key": f"message {uuid.uuid4()}", "at": now})
+    return True
+
+
+def cmd_send(args):
+    if not " ".join(args).strip():
+        raise UserError('Give it a message: tap send "Backup finished"')
+    if deliver(" ".join(args)):
+        ui.ok("Sent")
+    else:
+        ui.console.print("  [dim]Not said, because it isn't on. Turn it on with:[/] tap start --stay")
+
+
+def cmd_run(args):
+    if not args:
+        raise UserError('Give it a command: tap run npm test\nWith && or pipes, use quotes: tap run "npm test && npm run build"')
+    if len(args) == 1 and " " in args[0]:
+        command, shell, label = args[0], True, args[0]
+    else:
+        program = shutil.which(args[0])
+        if not program:
+            raise UserError(f"There is no program called {args[0]}")
+        command, shell, label = [program, *args[1:]], False, " ".join([os.path.basename(args[0]), *args[1:]])
+    if not watcher.running():
+        print("tap: it isn't on, so it won't say when this ends. Turn it on with: tap start --stay", file=sys.stderr)
+    began = time.monotonic()
+    process = subprocess.Popen(command, shell=shell)
+    try:
+        code = process.wait()
+    except KeyboardInterrupt:  # the command got the Ctrl+C too
+        process.wait()
+        sys.exit(130)
+    minutes = round((time.monotonic() - began) / 60)
+    words = [w for w in label.split("&&")[0].split("|")[0].split() if not w.startswith("-")][:3]
+    said = " ".join(words) + (" and the rest" if "&&" in label else "")
+    good = "passed" if any(w in label for w in ("test", "check", "lint")) else "finished"
+    after = f" after {minutes} minute{'s' * (minutes > 1)}" if minutes else ""
+    deliver(f"{said} {good if code == 0 else 'failed'}{after}, in {{project}}.")
+    sys.exit(code)
+
+
 def cmd_autostart(args):
     if args not in (["on"], ["off"]):
-        raise UserError(f"Autostart is {'on' if autostart.enabled() else 'off'}. Change it with: tap autostart on, or off")
-    autostart.set_enabled(args == ["on"])
+        raise UserError(f"Autostart is {'on' if hooks.enabled('autostart') else 'off'}. Change it with: tap autostart on, or off")
+    hooks.set_enabled("autostart", args == ["on"])
     ui.ok("It will start whenever you open Claude Code" if args == ["on"] else "It will only start when you run tap start")
+
+
+def demo(kind):
+    """Say an example, and mention it if nothing is listening yet."""
+    if not watcher.running():
+        ui.console.print("  [dim]It isn't running yet. Turn it on with:[/] tap start")
+    settings, folder = load(), os.getcwd()
+    said = speech.compose_event({"kind": kind, "cwd": folder, "message": "The tests are passing." if kind == "done" else ""})
+    if settings["detail"] == "chime":
+        speech.play(speech.chime(kind))
+    else:
+        speech.speak(said[0] if settings["detail"] == "short" else " ".join(said).strip(), voices_of(settings, folder)[0], settings)
+
+
+def cmd_needs(args):
+    if args not in (["on"], ["off"]):
+        raise UserError(f"This is {'on' if hooks.enabled('needs') else 'off'}. Change it with: tap needs on, or off")
+    hooks.set_enabled("needs", args == ["on"])
+    ui.ok("It will tell you when Claude needs you, unless you're already looking at it" if args == ["on"] else "It won't tell you when Claude needs you")
+    if args == ["on"]:
+        demo("needs")
+
+
+def cmd_done(args):
+    if args == ["off"]:
+        hooks.set_enabled("done", False)
+        ui.ok("It won't tell you when Claude finishes")
+        return
+    try:
+        minutes = load()["done_after"] if args == ["on"] else float(args[0])
+        if len(args) != 1 or not 0 <= minutes <= 600:
+            raise ValueError
+    except (IndexError, ValueError):
+        now = f"on, for tasks of {load()['done_after']:g} min or more" if hooks.enabled("done") else "off"
+        raise UserError(f"This is {now}. Change it with: tap done on, tap done off, or a number of minutes, like tap done 5")
+    save(done_after=minutes)
+    hooks.set_enabled("done", True)
+    ui.ok(f"It will tell you when Claude finishes something that took {minutes:g} minute{'s' * (minutes != 1)} or more, unless you're already looking at it")
+    demo("done")
+
+
+def cmd_recaps(args):
+    if args not in (["on"], ["off"]):
+        raise UserError(f"Recaps are {'on' if load()['recaps'] else 'off'}. Change it with: tap recaps on, or off")
+    save(recaps=args == ["on"])
+    ui.ok("It will read recaps" if args == ["on"] else "It will only read a recap when you type /recap")
+
+
+def cmd_hush(args):
+    if watcher.running():
+        manners.HUSH.touch()
+    ui.ok("Stopped")
+
+
+def cmd_again(args):
+    if not watcher.running():
+        raise UserError("It isn't on, so there's nothing to repeat. Turn it on with: tap start")
+    events.leave({"kind": "again", "at": time.time()})
+    ui.ok("Saying it again")
+
+
+def cmd_mute(args):
+    if args == ["off"]:
+        return cmd_unmute(args)
+    until = time.time() + manners.parse_duration(" ".join(args)) if args else manners.FOREVER
+    save(mute_until=until)
+    if watcher.running():
+        manners.HUSH.touch()
+    ui.ok(f"Muted until {ui.clock(until)}. To end it sooner: tap unmute" if args else "Muted until you run tap unmute")
+
+
+def cmd_unmute(args):
+    save(mute_until=0)
+    ui.ok("Not muted. To hear the last thing you missed: tap again")
+
+
+def cmd_quiet(args):
+    now = load()["quiet"]
+    if not args:
+        raise UserError((f"Quiet hours are {now[0]} to {now[1]}" if now else "Quiet hours are off") + ". Set them with: tap quiet 11pm-8am\nTurn them off with: tap quiet off")
+    hours = [] if args == ["off"] else manners.parse_hours(" ".join(args))
+    save(quiet=hours)
+    ui.ok(f"It won't speak from {hours[0]} to {hours[1]}" if hours else "No quiet hours")
+
+
+def cmd_calls(args):
+    if args not in (["quiet"], ["speak"]):
+        raise UserError(f"Right now it {'stays quiet' if load()['calls'] else 'speaks'} during calls. Change it with: tap calls quiet, or tap calls speak")
+    save(calls=args == ["quiet"])
+    ui.ok("It will hold messages while any app is using your microphone, then tell you" if args == ["quiet"] else "It will speak during calls")
+
+
+def cmd_hotkey(args):
+    if not args:
+        raise UserError(f"The key that stops it mid-sentence: {load()['hotkey'] or 'none'}. Change it with: tap hotkey ctrl+alt+x\nUse none with: tap hotkey off")
+    key = "" if args == ["off"] else "+".join(args).lower().replace("++", "+")
+    if key and not manners.hotkey_free(key):
+        raise UserError(f"Another app is already using {key}. Pick a different one")
+    save(hotkey=key)
+    ui.ok(f"Press {key} while it's talking to stop it" if key else "No hotkey. You can still use: tap hush")
+
+
+def cmd_here(args):
+    folder, here = os.path.normcase(os.getcwd()), dict(load()["voices_here"])
+    if not args:
+        names = " and ".join(name_of(v) for v in voices_of(load(), folder))
+        own = " only" if for_folder(here, folder) else ", the same as everywhere"
+        raise UserError(f"The voice in this folder is {names}{own}. Change it with: tap here emma\nBack to your usual voice: tap here off")
+    if args == ["off"]:
+        here.pop(folder, None)
+        save(voices_here=here)
+        ui.ok("This folder uses your usual voice")
+        return
+    voices = list(dict.fromkeys(find(n) for n in args))
+    settings = load() | {"voices_here": {}, "voice": voices}
+    sample(settings)
+    save(voices_here=here | {folder: voices})
+    ui.ok(f"{' and '.join(map(name_of, voices))} in {speech.project_name(os.getcwd())}, your usual voice elsewhere")
+
+
+def cmd_detail(args):
+    if args not in (["full"], ["short"], ["chime"]):
+        raise UserError(f"Right now: {load()['detail']}. Choose with: tap detail full, tap detail short, or tap detail chime")
+    save(detail=args[0])
+    ui.ok({"full": "You'll hear the whole message", "short": "You'll hear one line. For the rest: tap again",
+           "chime": "You'll only hear a sound. To hear what it was about: tap again"}[args[0]])
+    if args == ["chime"]:
+        for kind, label in (("needs", "Claude needs you"), ("done", "Claude finished"), ("recap", "Anything else")):
+            ui.console.print(f"  [dim]{label}[/]")
+            speech.play(speech.chime(kind))
+    else:
+        demo("done")
+
+
+def hear_style(settings):
+    speech.speak(speech.fill(random.choice(settings["greetings"] or [""]), settings) + " The tests are passing. "
+                 + speech.fill(settings["lines"]["needs"], settings), voices_of(settings)[0], settings)
+
+
+def cmd_style(args):
+    settings, action = load(), args[0] if args else ""
+    if not args:
+        ui.style_list(settings["style"])
+    elif action == "undo":
+        if not settings["before_style"]:
+            raise UserError("There's nothing to undo")
+        save(**settings["before_style"], before_style={})
+        ui.ok("Back to how it was before")
+    elif action == "save" and len(args) > 1:
+        path = styles.export(settings, " ".join(args[1:]))
+        ui.ok(f"Saved {path.name}, without your name. Anyone can use it with: tap style {path.name}")
+    elif action == "test" and len(args) > 1:
+        hear_style(settings | styles.find(" ".join(args[1:]))[1])
+    else:
+        name, style = styles.find(" ".join(args))
+        hear_style(settings | style)  # a style that can't speak is never saved
+        before = settings["before_style"] or {k: settings[k] for k in (*styles.PARTS, "style")}
+        save(**style, style=name, before_style=before)
+        ui.ok(f"Style: {name}. To go back: tap style undo")
+
+
+def cmd_look(args):
+    if args not in (["on"], ["off"]):
+        raise UserError(f"This is {'on' if load()['look'] else 'off'}. When it's on, it stays quiet if Claude's window is at the front. Change it with: tap look on, or off")
+    save(look=args == ["on"])
+    ui.ok("It will stay quiet while Claude's window is at the front" if args == ["on"] else "It won't check which window is at the front, so it speaks even if you're looking at Claude")
+
+
+def cmd_project(args):
+    folder = os.path.normcase(os.getcwd())
+    projects = dict(load()["projects"])
+    if not args:
+        raise UserError(f'This folder is called "{speech.project_name(folder)}". Change it with: tap project "My App"\nBack to the folder name: tap project off')
+    if args == ["off"]:
+        projects.pop(folder, None)
+        save(projects=projects)
+        ui.ok(f"Back to the folder name: {speech.project_name(os.getcwd())}")
+        return
+    projects[folder] = " ".join(args).strip()
+    settings = save(projects=projects)
+    ui.ok(f"It will call this folder {projects[folder]}")
+    speech.speak(speech.fill("{you}, this is {project}.", settings), settings=settings)
 
 
 def cmd_wait(args):
     if args not in (["on"], ["off"]):
         raise UserError(f"Waiting is {'on' if load()['wait'] else 'off'}. Change it with: tap wait on, or off")
     save(wait=args == ["on"])
-    ui.ok("If you've left the PC, recaps wait until you touch the mouse or keyboard" if args == ["on"] else "Recaps are read right away, even if you've left the PC")
+    ui.ok("If you've left the PC, messages wait until you touch the mouse or keyboard" if args == ["on"] else "Messages are read right away, even if you've left the PC")
 
 
 def cmd_doctor(args):
@@ -176,11 +455,16 @@ def cmd_doctor(args):
 
     check(speech.ready(), "Voices downloaded", "Run: tap setup")
     check((CLAUDE / "projects").is_dir(), "Claude Code sessions found", f"Nothing in {CLAUDE / 'projects'} yet. Use Claude Code once.")
-    check(watcher.running(), "Recaps are on", "Run: tap start")
+    check(watcher.running(), "Turned on", "Run: tap start")
+    hotkey = load()["hotkey"]
+    if hotkey:
+        check(manners.hotkey_free(hotkey), f"{hotkey} is free to stop it talking", "Another app is using it. Pick another with: tap hotkey " + (manners.free_hotkey("") or "pause"))
+    reason = manners.quiet_reason(load())
+    check(not reason, f"Not speaking right now: {reason}" if reason else "Not muted, and not in quiet hours", "Run: tap unmute, or tap quiet off")
     log = LOG.read_text(encoding="utf-8", errors="replace").splitlines() if LOG.exists() else []
     spoken = [l for l in log if " speaking as " in l]
     errors = [l for l in log if " ERROR " in l]
-    check(bool(spoken), f"Last recap spoken: {spoken[-1][:16]}" if spoken else "No recap spoken yet", "In Claude Code, type: /recap")
+    check(bool(spoken), f"Last spoke: {spoken[-1][:16]}" if spoken else "Hasn't spoken yet", "In Claude Code, type: /recap")
     if errors:
         check(False, "Last problem: " + errors[-1][:16], f"Details: {LOG}")
     if speech.ready():
@@ -196,14 +480,21 @@ def cmd_uninstall(args):
         if input("Delete your settings and the downloaded voices? [y/N] ").strip().lower() not in ("y", "yes"):
             return
     watcher.stop()
-    if autostart.enabled():
-        autostart.set_enabled(False)
+    for name in hooks.HOOKS:
+        if hooks.enabled(name):
+            hooks.set_enabled(name, False)
     shutil.rmtree(DATA, ignore_errors=True)
     ui.ok("Removed. To remove the command itself: uv tool uninstall shoulder-tap")
 
 
 def cmd_help(args):
-    ui.commands()
+    if not args:
+        ui.commands()
+    elif args[0] in COMMANDS or args[0] == "use":
+        ui.page(args[0])
+    else:
+        find(args[0])  # a voice name; anything else is an error
+        ui.page("use")
 
 
 COMMANDS = {n[4:]: f for n, f in globals().items() if n.startswith("cmd_") and n != "cmd_use"}
@@ -217,12 +508,14 @@ def main():
     try:
         if sys.platform != "win32":
             raise UserError("Sorry, this only works on Windows for now.")
-        if args == ["watch"]:
-            watcher.watch()
+        if args[:1] == ["watch"]:
+            watcher.watch("--stay" in args)
         elif not args:
             cmd_status(args)
         elif args[0] in ("-h", "--help"):
             cmd_help(args)
+        elif args[1:2] in (["--help"], ["-h"]):  # only right after the command, so tap run npm --help still reaches npm
+            cmd_help(args[:1])
         elif args[0] in COMMANDS:
             COMMANDS[args[0]](args[1:])
         else:

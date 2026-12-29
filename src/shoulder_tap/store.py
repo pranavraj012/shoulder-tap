@@ -9,8 +9,17 @@ CONFIG, MODELS, LOG = DATA / "config.json", DATA / "models", DATA / "watcher.log
 DEFAULTS = {
     "voice": "af_heart",
     "speed": 1.0,
+    "recaps": True,
+    "done_after": 2,  # minutes a task must take before "finished" is worth a tap
+    "look": True,  # stay quiet if Claude's window is at the front
+    "projects": {},  # folder -> what to call it
+    "mute_until": 0,
+    "quiet": [],  # such as ["23:00", "08:00"]
+    "calls": False,  # hold messages while the microphone is in use
+    "hotkey": "ctrl+alt+x",  # stops it mid-sentence
     "wait": False,  # hold recaps until you are back at the PC
-    "call_me": ["boss"],
+    "call_me": ["boss"],  # several take turns
+    "name": "",  # joins the turns when set
     "greetings": [
         "Excuse me, {you}. An update on {project}.",
         "Welcome back, {you}. Here's where we are with {project}.",
@@ -22,6 +31,11 @@ DEFAULTS = {
         "Quick one, {you}. Here's what's happening with {project}.",
         "Hey {you}, good timing. Here's the news on {project}.",
     ],
+    "lines": {"needs": "{you}, Claude needs you in {project}.", "done": "{you}, Claude has finished in {project}."},
+    "style": "secretary",
+    "before_style": {},  # what tap style undo goes back to
+    "detail": "full",  # or "short", or "chime"
+    "voices_here": {},  # folder -> voice or voices
     "pronounce": {},
 }
 
@@ -48,6 +62,15 @@ def save(**changes):
     return settings
 
 
-def voices_of(settings):
-    v = settings["voice"]
+def for_folder(mapping, folder):
+    """The value set for this folder or the nearest one above it, or None."""
+    folder = os.path.normcase(folder.rstrip("\\/"))
+    while folder and folder != os.path.dirname(folder):
+        if folder in mapping:
+            return mapping[folder]
+        folder = os.path.dirname(folder)
+
+
+def voices_of(settings, folder=""):
+    v = for_folder(settings["voices_here"], folder) or settings["voice"]
     return [v] if isinstance(v, str) else list(v)

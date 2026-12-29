@@ -1,10 +1,15 @@
 """How everything looks in the terminal."""
+import os, random, time
+from datetime import datetime
+
 from rich.box import ROUNDED
-from rich.console import Console
+from rich.console import Console, Group
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from . import manners, styles
+from .helptext import PAGES
 from .store import voices_of
 from .voices import VOICES, name_of
 
@@ -13,34 +18,85 @@ console = Console(highlight=False)
 
 COMMANDS = [
     ("Everyday", [
-        ("start", "Read recaps aloud"),
-        ("stop", "Stop reading them"),
+        ("start", "Turn it on"),
+        ("stop", "Turn it off"),
         ("", "Show what's set now"),
+    ]),
+    ("What it tells you", [
+        ("needs on", "Claude is stuck waiting for you"),
+        ("done on", "Claude finished a task that took a while"),
+        ("done 5", "Only tasks of 5 minutes or more"),
+        ("recaps off", "The recap when you step away"),
+    ]),
+    ("Use it with anything", [
+        ("run npm test", "Run a command, hear how it ended"),
+        ('send "Backup finished"', "Say something from a script"),
+        ("start --stay", "Stay on without Claude Code"),
+    ]),
+    ("Keep it quiet", [
+        ("hush", "Stop talking now, or press the hotkey"),
+        ("again", "Repeat the last message"),
+        ("mute 1h", "Silence for a while"),
+        ("quiet 11pm-8am", "Quiet hours, every day"),
+        ("calls quiet", "Wait until your call is over"),
+        ("hotkey ctrl+alt+x", "Choose the hotkey"),
+    ]),
+    ("Personality", [
+        ("style", "See the ready-made styles"),
+        ("style butler", "Use one. tap style undo goes back"),
+        ("detail short", "One line. Or chime, or full"),
     ]),
     ("Voice", [
         ("heart", "Switch voice"),
-        ("heart puck", "Alternate, one recap each"),
+        ("heart puck", "Take turns"),
+        ("here emma", "A different voice in this folder"),
         ("list", "See every voice"),
         ("preview emma george", "Hear voices without switching"),
         ("speed 1.2", "0.5 to 2, or faster, slower, normal"),
     ]),
     ("Make it yours", [
         ("callme boss chief", "What it calls you; several take turns"),
-        ("pronounce Nguyen Win", "Fix how it says a word"),
+        ("name Siobhan shi-VAWN", "Your name, and how it sounds"),
+        ("pronounce nginx engine-x", "Fix how it says a word"),
+        ('project "My App"', "What to call the folder you're in"),
         ("greetings", "List them, numbered"),
         ('greetings add "Hi {you}."', "Add your own; {project} works too"),
         ("greetings test 3", "Hear one"),
         ("greetings remove 3", "Remove one"),
     ]),
     ("Setup", [
+        ("settings", "Change anything from a menu"),
         ("setup", "The guided setup"),
+        ("update", "Get the latest version"),
         ("autostart on", "Start with Claude Code, or off"),
-        ("wait on", "Hold recaps until you're back"),
+        ("look off", "Speak even if you're watching"),
+        ("wait on", "Hold messages until you're back"),
         ('say "Hello"', "Say anything"),
         ("doctor", "Find out why it's silent"),
         ("uninstall", "Remove settings and voices"),
     ]),
 ]
+
+
+TIPS = [  # (setting that makes it pointless, tip)
+    ("quiet", "Want silence at night? tap quiet 11pm-8am"),
+    ("calls", "On calls a lot? tap calls quiet"),
+    ("style", "Fancy a change? tap style butler"),
+    ("voices_here", "Tell projects apart by voice: tap here emma"),
+    (None, "Need an hour of peace? tap mute 1h"),
+    (None, "Missed what it said? tap again"),
+    ("projects", 'Folder has an odd name? tap project "My App"'),
+    (None, "Waiting on a slow command? Put tap run in front of it"),
+]
+
+
+def tip(settings):
+    return random.choice([t for unless, t in TIPS if not (unless and settings[unless])])
+
+
+def clock(at):
+    then = datetime.fromtimestamp(at)
+    return then.strftime("%H:%M" if then.date() == datetime.now().date() else "%a %H:%M")
 
 
 def ok(message):
@@ -51,21 +107,40 @@ def panel(body, title):
     console.print(Panel(body, title=f"[bold {ACCENT}]{title}[/]", title_align="left", border_style="dim", box=ROUNDED, padding=(1, 2), expand=False))
 
 
-def status(settings, on, auto):
+def status(settings, on, hooks):
     voices = voices_of(settings)
     t = Table.grid(padding=(0, 3))
     t.add_column(style="dim")
     t.add_column()
-    t.add_row("Recaps", "[bold green]● on[/]" if on else "[dim]○ off[/]   turn on with [bold]tap start[/]")
+    muted = settings["mute_until"] > time.time()
+    until = f"until {clock(settings['mute_until'])}" if settings["mute_until"] < manners.FOREVER else "until you run [bold]tap unmute[/]"
+    t.add_row("Status", f"[bold yellow]● muted[/] {until}" if on and muted else "[bold green]● on[/]" if on else "[dim]○ off[/]   turn on with [bold]tap start[/]")
+    minutes = settings["done_after"]
+    about = [name for name, wanted in (("recaps", settings["recaps"]), ("needs you", "needs" in hooks),
+                                       (f"finished (after {minutes:g} min)", "done" in hooks)) if wanted]
+    t.add_row("Tells you", ", ".join(about) or "nothing yet   see [bold]tap help[/]")
     names = " and ".join(name_of(v) for v in voices) if len(voices) < 3 else ", ".join(map(name_of, voices))
     t.add_row("Voice", f"[bold]{names}[/]" + (", taking turns" if len(voices) > 1 else ""))
+    if settings["voices_here"] and voices_of(settings, os.getcwd()) != voices:
+        t.add_row("In this folder", f"[bold]{' and '.join(name_of(v) for v in voices_of(settings, os.getcwd()))}[/]")
+    if settings["style"]:
+        t.add_row("Style", Text(settings["style"]))
+    if settings["detail"] != "full":
+        t.add_row("Detail", {"short": "one line", "chime": "just a chime"}[settings["detail"]])
     t.add_row("Speed", f"{settings['speed']:g}×")
-    t.add_row("Calls you", Text(", ".join(settings["call_me"])))
+    t.add_row("Calls you", Text(", ".join(dict.fromkeys(settings["call_me"] + [settings["name"]] * bool(settings["name"])))))
     t.add_row("Greetings", str(len(settings["greetings"])))
+    if settings["hotkey"]:
+        t.add_row("Stop it talking", settings["hotkey"])
+    if settings["quiet"]:
+        t.add_row("Quiet hours", " to ".join(settings["quiet"]))
+    if settings["calls"]:
+        t.add_row("On a call", "waits until it's over")
     t.add_row("If you're away", "waits until you're back" if settings["wait"] else "speaks anyway")
-    t.add_row("Autostart", "on" if auto else "off")
+    t.add_row("Autostart", "on" if "autostart" in hooks else "off")
     panel(t, "tap")
     console.print("  [dim]All commands:[/] tap help")
+    console.print(f"  [dim]Tip: {tip(settings)}[/]")
 
 
 def commands():
@@ -79,7 +154,29 @@ def commands():
         for command, about in rows:
             t.add_row(Text(f"tap {command}".strip()), about)
     panel(t, "tap help")
+    console.print("  [dim]More about one command:[/] tap speed --help")
     console.print("  [dim]Inside Claude Code, put ! in front:[/] ! tap start")
+
+
+def page(name):
+    about, examples, more = PAGES[name]
+    t = Table.grid(padding=(0, 3))
+    t.add_column(no_wrap=True)
+    t.add_column(style="dim")
+    for command, what in examples:
+        t.add_row(Text(f"tap {command}".strip(), style=f"bold {ACCENT}"), Text(what))
+    parts = [Text(about), Text(""), t] + ([Text(""), Text(more, style="dim")] if more else [])
+    panel(Group(*parts), "choosing a voice" if name == "use" else f"tap {name}")
+
+
+def style_list(current):
+    t = Table.grid(padding=(0, 3))
+    t.add_column(style=f"bold {ACCENT}")
+    t.add_column()
+    for name, style in styles.STYLES.items():
+        t.add_row(name + (" ●" if name == current else ""), style["about"])
+    panel(t, "tap style")
+    console.print("  [dim]Hear one:[/] tap style test butler   [dim]Use it:[/] tap style butler")
 
 
 def voice_table(current):

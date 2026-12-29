@@ -1,4 +1,7 @@
 """The voices, with the quality grades published by Kokoro's authors."""
+import difflib
+
+from .helptext import PAGES
 from .store import UserError
 
 _GRADES = {
@@ -32,4 +35,8 @@ def find(name):
     for voice in VOICES:
         if key in (voice, voice.split("_")[-1]):
             return voice
+    known = [v[0].lower() for v in VOICES.values()] + list(PAGES)
+    close = difflib.get_close_matches(key, known, 1)
+    if close:
+        raise UserError(f'There is no voice or command called "{name}". Did you mean: tap {close[0]}')
     raise UserError(f'There is no voice or command called "{name}". Try: tap list, or tap help')

@@ -1,22 +1,28 @@
-"""The background program that notices new recaps and speaks them.
+"""The background program that does the talking.
 
 Claude Code has no hook for recaps, but it writes each one to the session's
-transcript, so this follows those files.
+transcript, so this follows those files. Everything else arrives as notes from
+events.py.
 """
-import ctypes, json, logging, os, re, subprocess, sys, time
+import collections, ctypes, json, logging, os, re, subprocess, sys, time
 from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from .speech import script_for, speak, synthesize
+from . import events, hooks
+from .manners import Interruptible, on_a_call, quiet_reason
+from .speech import chime, common_lines, compose_event, compose_recap, play, prepare_one, shorten, speak, synthesize
 from .store import CLAUDE, DATA, LOG, UserError, load, voices_of
 
-LOCK, PID = DATA / "watcher.lock", DATA / "watcher.pid"
+LOCK, PID = DATA / "watcher.lock", events.PID
 # Automatic recaps are "away_summary" entries; a typed /recap is a "local_command" entry.
 MARKS = (b'"away_summary"', b'"command":"recap"')
 POLL_SECONDS = 0.5
 AWAY_SECONDS = 120  # no mouse or keyboard for this long means you have left the PC
 log = logging.getLogger("shoulder_tap")
+
+
+Say = collections.namedtuple("Say", "kind opening rest folder asked", defaults=("", "", False))
 
 
 class Tail:
@@ -25,6 +31,11 @@ class Tail:
     def __init__(self, root=CLAUDE / "projects"):
         self.root, self.started, self.seen = root, datetime.now(timezone.utc), set()
         self.offsets = dict(self.files())
+        self.folders = []  # where Claude Code is working, latest first
+        for path in sorted(self.offsets, key=lambda p: p.stat().st_mtime if p.exists() else 0)[-3:]:
+            with open(path, "rb") as f:
+                f.seek(max(0, self.offsets[path] - 200_000))
+                self.note_folder(f.read())
 
     def files(self):
         for p in self.root.glob("*/*.jsonl"):
@@ -45,9 +56,15 @@ class Tail:
                 data = f.read()
             end = data.rfind(b"\n") + 1  # leave a half-written line for the next poll
             self.offsets[path] = start + end
+            self.note_folder(data[:end])
             for line in data[:end].splitlines():
                 if any(m in line for m in MARKS) and (recap := self.parse(line)):
                     yield recap
+
+    def note_folder(self, data):
+        if folders := re.findall(rb'"cwd":("(?:[^"\\]|\\.)*")', data):
+            folder = json.loads(folders[-1])
+            self.folders = [folder, *(f for f in self.folders if f != folder)][:3]
 
     def parse(self, line):
         try:
@@ -72,20 +89,20 @@ class Tail:
 
 
 class Inbox:
-    """Decides when each recap is read: now, or once you are back at the PC."""
+    """Decides when each message is read: now, or when the moment is right."""
 
     def __init__(self):
-        self.held = {}  # folder -> its latest recap
+        self.held = {}  # folder -> its latest message
 
-    def due(self, recaps, idle, wait):
-        now, away = [], wait and idle >= AWAY_SECONDS
-        for text, cwd, typed in recaps:
-            self.held.pop(cwd, None)  # a newer recap replaces an unread one
-            if away and not typed:  # you asked for a typed one, so it never waits
+    def due(self, messages, hold):
+        now = []
+        for text, cwd, typed in messages:
+            self.held.pop(cwd, None)  # a newer message replaces an unread one
+            if hold and not typed:  # you asked for a typed one, so it never waits
                 self.held[cwd] = text
             else:
                 now.append((text, cwd))
-        if self.held and not away:
+        if self.held and not hold:
             now = [(text, cwd) for cwd, text in self.held.items()] + now
             self.held.clear()
         return now
@@ -149,7 +166,12 @@ def running():
     return not lock
 
 
-def watch():
+def should_hold(settings):
+    """You've left the PC or you're on a call, and you asked it to wait."""
+    return bool(settings["wait"] and idle_seconds() >= AWAY_SECONDS or settings["calls"] and on_a_call())
+
+
+def watch(stay=False):
     lock = _lock()
     if not lock:
         return
@@ -157,6 +179,7 @@ def watch():
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
     log.addHandler(handler)
     log.setLevel(logging.INFO)
+    events.collect()  # drop notes from before
     PID.write_text(str(os.getpid()))
     _full_speed()
     tail = Tail()
@@ -168,23 +191,44 @@ def watch():
     except Exception:
         log.exception("could not load the voice")
     inbox, turn, misses, check = Inbox(), 0, 0, time.monotonic() + 60
+    last = Say("message", "Nothing to repeat yet.")  # for tap again; kept in memory only
     while True:
         try:
-            recaps, settings = list(tail.poll()), load()
+            settings = load()
+            messages = [(Say("recap", *compose_recap(text, cwd), cwd, typed), cwd, typed) for text, cwd, typed in tail.poll() if typed or settings["recaps"]]
+            for note in events.collect():
+                if note["kind"] == "again":
+                    messages.append((last._replace(asked=True), "again", True))
+                else:
+                    messages.append((Say(note["kind"], *compose_event(note), note["cwd"]), note.get("key", note["cwd"]), False))
             waiting = len(inbox.held)
-            due = inbox.due(recaps, idle_seconds(), settings["wait"])
+            due = inbox.due(messages, should_hold(settings)) if messages or inbox.held else []
             if len(inbox.held) > waiting:
-                log.info("you're away, holding a recap until you're back")
-            for recap, cwd in due:
-                voices = voices_of(settings)
+                log.info("holding a message for later")
+            for say, key in due:
+                last = say
+                if key != "again" and (reason := quiet_reason(settings)):
+                    log.info("kept quiet: %s", reason)
+                    continue
+                voices = voices_of(settings, say.folder)
                 voice = voices[turn % len(voices)]
                 turn += 1
-                text = script_for(recap, cwd)
-                log.info("speaking as %s: %s", voice, text)
-                speak(text, voice)
+                detail = "full" if say.asked else settings["detail"]
+                text = shorten(say.kind, say.opening, say.rest) if detail == "short" else f"{say.opening} {say.rest}".strip()
+                log.info("chime" if detail == "chime" else f"speaking as {voice}")  # never what it says
+                with Interruptible(settings["hotkey"]) as stop:
+                    if detail == "chime":
+                        play(chime(say.kind), stop)
+                    else:
+                        speak(text, voice, settings, stop)
+                if stop.is_set():
+                    log.info("told to stop")
+            if not due and tail.folders:
+                kinds = settings["detail"] != "chime" and [k for k in ("needs", "done") if hooks.enabled(k)] or []
+                prepare_one(common_lines(kinds, tail.folders, settings), settings)
         except Exception:
-            log.exception("could not speak a recap")
-        if time.monotonic() >= check:
+            log.exception("could not speak")
+        if not stay and time.monotonic() >= check:
             misses = 0 if claude_running() else misses + 1
             if misses >= 2 and not inbox.held:
                 log.info("Claude Code is closed, stopping")
@@ -194,11 +238,11 @@ def watch():
     PID.unlink(missing_ok=True)
 
 
-def start():
+def start(stay=False):
     """Start the watcher in the background. False if it was already on."""
     if running():
         return False
-    args = [str(Path(sys.executable).with_name("pythonw.exe")), "-m", "shoulder_tap", "watch"]
+    args = [str(Path(sys.executable).with_name("pythonw.exe")), "-m", "shoulder_tap", "watch", *["--stay"] * stay]
     quiet = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=DATA)
     flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
     try:

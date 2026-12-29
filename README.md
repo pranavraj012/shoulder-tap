@@ -1,20 +1,32 @@
 # shoulder-tap
 
-**Claude Code finishes while you're in another window. This tells you, out loud.**
+**Claude Code needs you, or finishes, while you're in another window. This tells you, out loud.**
 
-> 🔊 "Welcome back, boss. Here's where we are with my app. The login page is done, and the tests are passing. Next, check it on your phone."
+> 🔊 "Welcome back, boss. Here's where we are with pizza tracker. The map is done, and the tests are passing. Next, try it on your phone."
 
-<img src="docs/status.svg" width="640" alt="The tap command showing recaps on, with Heart and Puck taking turns">
+[<img src="docs/demo.png" width="720" alt="Watch the 27-second demo, with sound">](docs/demo.mp4)
+
+*Click to watch the demo (27 seconds, with sound).*
+
+<img src="docs/status.svg" width="640" alt="The tap command showing it is on, with Heart and Puck taking turns">
 
 ## Why this exists
 
-When you step away, Claude Code writes a one-line recap of what it did and what's next. It's useful, but it's silent: you only see it if you go back and look.
+You give Claude Code a job and switch to something else. Ten minutes later you look back, and it has been waiting for a yes since the first minute. Or it finished long ago.
 
-Claude Code can run your own scripts on many events, but a recap isn't one of them. So this runs a small program in the background that notices each new recap and reads it to you.
+This runs quietly in the background and speaks up when it matters:
 
-- **Private.** The voice runs on your PC, so your recaps aren't sent to a speech service.
+| It tells you | For example |
+|---|---|
+| **Claude needs you** | "Boss, Claude needs you in pizza tracker." |
+| **Claude finished** | "Boss, Claude has finished in pizza tracker. The tests are passing." |
+| **Where things stand** | The short recap Claude Code writes when you step away |
+
+If you're already looking at Claude's window, the first two stay quiet.
+
+- **Private.** The voice runs on your PC, so nothing is sent to a speech service.
 - **Free.** No API key, and the voice doesn't use your Claude usage.
-- **Quick.** It starts talking about a second after the recap appears.
+- **Quick.** It starts talking within a second or two, or a little longer when your PC is busy.
 
 ## Install
 
@@ -43,11 +55,62 @@ Put `!` in front of any command:
 ! tap start
 ```
 
-Now type `/recap` to hear one straight away. After that, leave Claude Code for 3 minutes and it speaks up by itself, once the session has at least three turns.
+Now type `/recap` to hear one straight away. After that, work in another window and it speaks up by itself.
 
-**Left the PC?** By default it speaks anyway. Run `tap wait on` and it holds automatic recaps until you touch the mouse or keyboard again. A `/recap` you type is always read right away.
+| To choose what it tells you | Run |
+|---|---|
+| When Claude needs you | `tap needs on` or `off` |
+| When Claude finishes | `tap done on` or `off` |
+| Only for tasks of 5 minutes or more (normally 2) | `tap done 5` |
+| Recaps | `tap recaps on` or `off` |
+
+Claude Code writes a recap after you've been away for 3 minutes, in sessions with at least three turns.
+
+**Left the PC?** By default it speaks anyway. Run `tap wait on` and it holds messages until you touch the mouse or keyboard again. A `/recap` you type is always read right away.
 
 It stops a couple of minutes after you close Claude Code. To start it every time, run `tap autostart on`.
+
+## Use it with anything
+
+```powershell
+tap run npm test            # runs it as usual, then: "Boss, npm test passed in pizza tracker."
+tap send "Backup finished"  # say something from any script
+```
+
+`tap run` shows the command's normal output and passes on its exit code. With `&&` or pipes, put the whole command in quotes.
+
+These need it to be on. It normally turns off when Claude Code closes, so to use them without Claude Code, run `tap start --stay`.
+
+## Keep it quiet
+
+| You want | Run |
+|---|---|
+| It to stop talking right now | Press `Ctrl+Alt+X`, or run `tap hush` |
+| To hear the last message again | `tap again` |
+| Silence for a while | `tap mute 1h` |
+| No talking at night | `tap quiet 11pm-8am` |
+| It to wait while you're on a call | `tap calls quiet` |
+
+Quiet hours and waiting for calls are off unless you turn them on. If another app already uses that key, setup picks a free one, and `tap hotkey` changes it.
+
+## Several projects at once
+
+It always says which project it means, using the project's folder name, even when Claude is working in a subfolder. If two finish together, you hear them one after the other.
+
+- `tap project "Pizza Tracker"` gives a project a better name.
+- `tap here emma` gives it its own voice, so you know which one it is straight away.
+
+Run both inside the project's folder.
+
+## Give it a personality
+
+<img src="docs/styles.svg" width="560" alt="The ready-made styles: secretary, butler, buddy, mission-control, newsreader and minimal">
+
+A style sets the voice, speed and wording. You start with the secretary. `tap style test butler` lets you hear one, `tap style butler` uses it, and `tap style undo` goes back.
+
+**Share yours:** `tap style save my-style` makes a small file without your name in it. A friend uses it with `tap style my-style.json`.
+
+**Too chatty?** `tap detail short` keeps it to one line, and `tap detail chime` to a sound. `tap again` gives you the whole message either way.
 
 ## Make it yours
 
@@ -55,11 +118,21 @@ It stops a couple of minutes after you close Claude Code. To start it every time
 |---|---|
 | A different voice | `tap puck` |
 | Two voices taking turns | `tap heart puck` |
+| A different voice for one project | `tap here emma`, in its folder |
 | To hear some first | `tap preview emma george` |
 | Faster speech | `tap speed 1.2` |
-| To be called something else | `tap callme chief` |
-| Your name said properly | `tap pronounce Nguyen Win` |
+| To be called something else | `tap callme boss chief sir` (they take turns) |
+| It to use your name | `tap name Siobhan` |
+| Your name said properly | `tap name Siobhan shi-VAWN` |
+| A project called something else | `tap project "Pizza Tracker"`, in its folder |
+| Another word said properly | `tap pronounce nginx engine-x` |
 | Your own greeting | `tap greetings add "Hey {you}, news on {project}."` |
+
+**Spelling out a sound:** split it into syllables with hyphens and put the stressed one in capitals, like `shi-VAWN`. If you know IPA, `/ʃɪˈvɔːn/` works too.
+
+**Prefer a menu?** Run `tap settings` in a normal terminal.
+
+Run `tap help` to see every command, or `tap speed --help` for one command with examples.
 
 <details>
 <summary><b>All commands</b></summary>
@@ -88,21 +161,34 @@ With [Remote Control](https://code.claude.com/docs/en/remote-control), Claude Co
 - `! tap` commands don't run from the phone. Ask Claude instead: "run `tap stop`".
 - Cloud sessions don't run on your PC, so they stay silent.
 
+## What it can see
+
+It is not watching you. Exactly what it looks at:
+
+| What | Why | Turn it off |
+|---|---|---|
+| Is Claude's window at the front? | To stay quiet if you're already looking. It's checked once, when Claude needs you or finishes. The answer is yes or no: it doesn't read which other app you're using, or any window title. | `tap look off` |
+| How long since the mouse or keyboard was touched? | To hold messages until you're back. Only the time, never what you typed. | Off unless you run `tap wait on` |
+| Is any app using the microphone? | To wait until your call is over. It reads the flag behind Windows' own mic icon, and never listens. | Off unless you run `tap calls quiet` |
+| Was the stop key pressed? | Windows reports that one combination, only while it's talking. It can't see your other keys. | `tap hotkey off` |
+| Claude Code's session files on your PC | To find recaps, and when a task began. | `tap stop` |
+| Is Claude Code still running? | To close itself when you close Claude Code. | `tap start --stay` |
+
+Nothing is sent anywhere. It only goes online to download the voices, and when you run `tap update`. Its log has times, voice names and errors, not what it said.
+
 ## If it's silent
 
 Run `tap doctor`. It checks each part and plays a test sound.
 
-This reads the session files Claude Code saves on your PC. Their format isn't official, so a Claude Code update could break it. If that happens, please open an issue.
+`tap needs`, `tap done` and `tap autostart` add hooks to Claude Code's `settings.json`, and take them out again when you turn them off.
+
+The rest comes from the session files Claude Code saves on your PC. Their format isn't official, so a Claude Code update could break it. If that happens, please open an issue.
 
 ## Update or remove
 
-Run `tap stop` first, then:
+To update, run `tap update`. It keeps your settings. To remove it:
 
 ```powershell
-# Update
-uv tool install --reinstall "https://github.com/pranavraj012/shoulder-tap/archive/refs/heads/main.zip"
-
-# Remove
 tap uninstall
 uv tool uninstall shoulder-tap
 ```

@@ -1,0 +1,114 @@
+"""`tap settings`: everything in one place."""
+from questionary import Choice, Separator
+
+from . import cli, hooks, manners, speech, styles, ui
+from .store import load, voices_of
+from .voices import name_of
+from .wizard import Cancelled, ask, choose_voice
+
+
+def rows(s):
+    """(label, current value, what to do)"""
+    about = [n for n, on in (("recaps", s["recaps"]), ("needs you", hooks.enabled("needs")), ("finished", hooks.enabled("done"))) if on]
+    return [
+        ("Style", s["style"] or "your own", style),
+        ("Voice", " and ".join(map(name_of, voices_of(s))), voice),
+        ("Speed", f"{s['speed']:g}×", speed),
+        ("Calls you", ", ".join(s["call_me"]) or "nothing", titles),
+        ("Your name", s["name"] or "not used", name),
+        None,
+        ("Tells you about", ", ".join(about) or "nothing", taps),
+        ("How much it says", s["detail"], detail),
+        ("Finished means", f"{s['done_after']:g} min or more", minutes),
+        None,
+        ("Quiet hours", " to ".join(s["quiet"]) or "off", quiet),
+        ("During calls", "waits" if s["calls"] else "speaks", lambda s: cli.cmd_calls([pick("During calls:", [("Speak", "speak"), ("Wait until it's over", "quiet")])])),
+        ("If you've left the PC", "waits" if s["wait"] else "speaks", lambda s: cli.cmd_wait([pick("If you've left the PC:", [("Speak right away", "off"), ("Wait until I'm back", "on")])])),
+        ("If you're looking at Claude", "stays quiet" if s["look"] else "speaks", lambda s: cli.cmd_look([pick("If you're already looking at Claude:", [("Stay quiet", "on"), ("Speak anyway", "off")])])),
+        ("Key to stop it talking", s["hotkey"] or "none", hotkey),
+        ("Starts with Claude Code", "yes" if hooks.enabled("autostart") else "no", lambda s: cli.cmd_autostart([pick("Start with Claude Code?", [("Yes", "on"), ("No", "off")])])),
+    ]
+
+
+def pick(message, options):
+    return ask("select", message, choices=[Choice(label, value) for label, value in options])
+
+
+def typed(message, example):
+    return ask("text", message, instruction=f"({example}) ", validate=lambda t: bool(t.strip()) or "Type something, or press Ctrl+C to go back").strip()
+
+
+def style(s):
+    cli.cmd_style([pick("Style:", [(f"{n:<16} {v['about']}", n) for n, v in styles.STYLES.items()] + ([("Undo my last change of style", "undo")] if s["before_style"] else []))])
+
+
+def voice(s):
+    voices = [choose_voice(s, "Voice:")]
+    if ask("confirm", "Add a second voice, taking turns?", default=False):
+        voices.append(choose_voice(s, "Second voice:", skip=voices))
+    cli.cmd_use(voices)
+
+
+def speed(s):
+    cli.cmd_speed([pick("Speed:", [("Relaxed", "0.9"), ("Normal", "1"), ("Brisk", "1.15"), ("Fast", "1.3")])])
+
+
+def titles(s):
+    answer = typed("What should it call you? Separate several with commas:", "boss, chief")
+    cli.cmd_callme([t.strip() for t in answer.split(",") if t.strip()])
+
+
+def name(s):
+    cli.cmd_name([typed("Your name, or off:", "Siobhan")])
+
+
+def taps(s):
+    chosen = ask("checkbox", "Tell me about:", instruction="(Space to choose, Enter when done)", choices=[
+        Choice("Claude needs me", "needs", checked=hooks.enabled("needs")), Choice("Claude finished", "done", checked=hooks.enabled("done")),
+        Choice("Recaps when I step away", "recaps", checked=s["recaps"])])
+    for kind in ("needs", "done"):
+        if (kind in chosen) != hooks.enabled(kind):
+            hooks.set_enabled(kind, kind in chosen)
+    cli.save(recaps="recaps" in chosen)
+    ui.ok("Saved")
+
+
+def detail(s):
+    cli.cmd_detail([pick("How much should it say?", [("Everything", "full"), ("One line", "short"), ("Just a chime", "chime")])])
+
+
+def minutes(s):
+    answer = pick("Tell me when a task took at least:", [(f"{n} minute{'s' * (n != 1)}", n) for n in (1, 2, 5, 10, 20)])
+    cli.save(done_after=answer)
+    ui.ok("Saved")
+
+
+def quiet(s):
+    cli.cmd_quiet([typed("Quiet hours, or off:", "11pm-8am")])
+
+
+def hotkey(s):
+    cli.cmd_hotkey([typed("Key to stop it talking, or off:", "ctrl+alt+x")])
+
+
+def run():
+    at = None
+    while True:
+        s = load()
+        options, choices = rows(s), []
+        for i, row in enumerate(options):
+            choices.append(Separator(" ") if row is None else Choice(f"{row[0]:<29}{row[1]}", i))
+        try:
+            at = ask("select", "Settings", instruction="(Enter to change, Ctrl+C to leave)", default=next((c for c in choices if at is not None and c.value == at), None),
+                     choices=[*choices, Separator(" "), Choice("Done", "leave")])
+        except Cancelled:
+            return
+        if at == "leave":
+            return
+        try:
+            options[at][2](s)
+        except Cancelled:
+            pass
+        except cli.UserError as e:
+            ui.console.print(f"[{ui.ACCENT}]●[/] ", end="")
+            ui.console.print(str(e), markup=False)

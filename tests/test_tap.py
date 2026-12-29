@@ -1,20 +1,32 @@
-import json, uuid
-from datetime import datetime, timezone
+import io, json, re, sys, uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from shoulder_tap import autostart, cli, speech, store, voices, watcher
+from shoulder_tap import cli, events, hooks, manners, speech, store, styles, voices, watcher
 
 
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "DATA", tmp_path / "data")
     monkeypatch.setattr(store, "CONFIG", tmp_path / "data/config.json")
-    monkeypatch.setattr(autostart, "DATA", tmp_path / "data")
-    monkeypatch.setattr(autostart, "SETTINGS", tmp_path / "claude/settings.json")
+    monkeypatch.setattr(hooks, "DATA", tmp_path / "data")
+    monkeypatch.setattr(hooks, "SETTINGS", tmp_path / "claude/settings.json")
+    monkeypatch.setattr(events, "NOTES", tmp_path / "data/events")
+    monkeypatch.setattr(events, "PID", tmp_path / "data/watcher.pid")
+    monkeypatch.setattr(manners, "HUSH", tmp_path / "data/hush")
     said = []
+    monkeypatch.setattr(speech, "play", lambda clip, stop=None: None)
     monkeypatch.setattr(speech, "speak", lambda text, voice=None, settings=None: said.append((voice, text)))
     return said
+
+
+def spoken(note):
+    return " ".join(speech.compose_event(note)).strip()
+
+
+def recap(text, cwd):
+    return " ".join(speech.compose_recap(text, cwd)).strip()
 
 
 def entry(when=None, text="You did x.", **extra):
@@ -29,7 +41,7 @@ def test_tail_speaks_only_new_complete_recaps(tmp_path):
     old, new = entry("2026-01-01T00:00:00.000Z"), None
     f.write_text(old)
     tail = watcher.Tail(tmp_path)
-    assert list(tail.poll()) == []
+    assert list(tail.poll()) == [] and tail.folders == ["C:\\x\\my-app"]
     new = entry()
     with f.open("a") as h:
         h.write(new[:40])
@@ -63,11 +75,11 @@ def test_clean(raw, spoken):
 
 def test_greeting_fills_in_and_never_repeats():
     store.save(call_me=["boss"], greetings=["{you}, about {project}.", "Hi {you}. {project}."])
-    lines = [speech.script_for("Done.", "C:\\x\\my-app") for _ in range(20)]
+    lines = [recap("Done.", "C:\\x\\my-app") for _ in range(20)]
     assert set(lines) == {"Boss, about my app. Done.", "Hi boss. My app. Done."}
     assert all(a != b for a, b in zip(lines, lines[1:]))
     store.save(greetings=[])
-    assert speech.script_for("Done.", "C:\\x") == "Done."
+    assert recap("Done.", "C:\\x") == "Done."
 
 
 def test_find_voice():
@@ -99,39 +111,337 @@ def test_commands_save_settings(sandbox):
 
 def test_autostart_leaves_other_settings_alone():
     theirs = {"theme": "dark", "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo hi"}]}], "Stop": []}}
-    autostart.SETTINGS.parent.mkdir()
-    autostart.SETTINGS.write_text(json.dumps(theirs))
-    autostart.set_enabled(True)
-    autostart.set_enabled(True)
-    now = json.loads(autostart.SETTINGS.read_text())
-    assert autostart.enabled() and len(now["hooks"]["SessionStart"]) == 2 and now["theme"] == "dark"
-    autostart.set_enabled(False)
-    assert json.loads(autostart.SETTINGS.read_text()) == theirs
-    autostart.SETTINGS.write_text("{broken")
+    hooks.SETTINGS.parent.mkdir()
+    hooks.SETTINGS.write_text(json.dumps(theirs))
+    hooks.set_enabled("autostart", True)
+    hooks.set_enabled("autostart", True)
+    now = json.loads(hooks.SETTINGS.read_text())
+    assert hooks.enabled("autostart") and len(now["hooks"]["SessionStart"]) == 2 and now["theme"] == "dark"
+    hooks.set_enabled("autostart", False)
+    assert json.loads(hooks.SETTINGS.read_text()) == theirs
+    hooks.SETTINGS.write_text("{broken")
     with pytest.raises(store.UserError):
-        autostart.set_enabled(True)
-    assert autostart.SETTINGS.read_text() == "{broken"
+        hooks.set_enabled("autostart", True)
+    assert hooks.SETTINGS.read_text() == "{broken"
 
 
 def test_wizard(sandbox, monkeypatch):
     from shoulder_tap import wizard
-    answers = iter(["my name", "Nguyen", False, "Win", True, "af_bella", False, "am_puck", True, True, "bf_emma", True, 1.15, True, False, False])
+    answers = iter([["chief", "name"], "Nguyen", False, "WIN", True, "butler", True, True, "af_bella", False, "am_puck", True, True, "bf_emma", True, 1.15, ["needs"], True, False, False])
     monkeypatch.setattr(wizard, "ask", lambda *a, **k: next(answers))
     monkeypatch.setattr(speech, "ready", lambda: True)
     wizard.run()
     s = store.load()
-    assert (s["call_me"], s["pronounce"], s["voice"], s["speed"]) == (["Nguyen"], {"Nguyen": "Win"}, ["am_puck", "bf_emma"], 1.15)
-    assert s["wait"] and not autostart.enabled()
+    assert (s["call_me"], s["name"], s["pronounce"], s["voice"], s["speed"]) == (["chief"], "Nguyen", {"Nguyen": "WIN"}, ["am_puck", "bf_emma"], 1.15)
+    assert s["style"] == "butler" and s["greetings"] == styles.STYLES["butler"]["greetings"]
+    assert not s["recaps"] and hooks.enabled("needs") and not hooks.enabled("done")
+    assert s["wait"] and not hooks.enabled("autostart")
 
 
-def test_waits_until_you_are_back():
-    inbox, away, here = watcher.Inbox(), watcher.AWAY_SECONDS + 1, 1
-    assert inbox.due([("a", "app", False)], away, wait=False) == [("a", "app")]  # off: always right away
-    assert inbox.due([("a", "app", False)], here, wait=True) == [("a", "app")]  # at the PC: right away
-    assert inbox.due([("old", "app", False)], away, wait=True) == []
-    assert inbox.due([("new", "app", False), ("b", "site", False)], away, wait=True) == []
-    assert inbox.due([("asked", "docs", True)], away, wait=True) == [("asked", "docs")]  # typed: right away
-    assert inbox.due([], here, wait=True) == [("new", "app"), ("b", "site")]  # back: latest per project
-    assert inbox.due([], here, wait=True) == []
-    inbox.due([("c", "app", False)], away, wait=True)
-    assert inbox.due([], away, wait=False) == [("c", "app")]  # switched off while holding
+def test_holds_until_the_moment_is_right():
+    inbox = watcher.Inbox()
+    assert inbox.due([("a", "app", False)], hold=False) == [("a", "app")]
+    assert inbox.due([("old", "app", False)], hold=True) == []
+    assert inbox.due([("new", "app", False), ("b", "site", False)], hold=True) == []
+    assert inbox.due([("asked", "docs", True)], hold=True) == [("asked", "docs")]  # typed: right away
+    assert inbox.due([], hold=False) == [("new", "app"), ("b", "site")]  # the latest per project
+    assert inbox.due([], hold=False) == []
+
+
+def test_when_to_hold(monkeypatch):
+    idle, call = [0], [False]
+    monkeypatch.setattr(watcher, "idle_seconds", lambda: idle[0])
+    monkeypatch.setattr(watcher, "on_a_call", lambda: call[0])
+    off, wait, calls = store.DEFAULTS, store.DEFAULTS | {"wait": True}, store.DEFAULTS | {"calls": True}
+    assert not any(map(watcher.should_hold, (off, wait, calls)))
+    idle[0], call[0] = watcher.AWAY_SECONDS + 1, True
+    assert [watcher.should_hold(s) for s in (off, wait, calls)] == [False, True, True]
+
+
+def test_needs_and_done_hooks(sandbox, tmp_path, monkeypatch):
+    (tmp_path / "my-project").mkdir()
+    monkeypatch.chdir(tmp_path / "my-project")
+    cli.cmd_needs(["on"])
+    cli.cmd_done(["5"])
+    saved = json.loads(hooks.SETTINGS.read_text())["hooks"]
+    assert set(saved) == {"Notification", "Stop"} and saved["Stop"][0]["hooks"][0]["async"]
+    assert store.load()["done_after"] == 5
+    assert [text for _, text in sandbox] == ["Boss, Claude needs you in my project.",
+                                             "Boss, Claude has finished in my project. The tests are passing."]
+    cli.cmd_needs(["off"])
+    cli.cmd_done(["off"])
+    assert json.loads(hooks.SETTINGS.read_text()) == {}
+    for bad in ([], ["-1"], ["soon"], ["nan"], ["5", "6"]):
+        with pytest.raises(store.UserError):
+            cli.cmd_done(bad)
+
+
+def stop_event(tmp_path, minutes_ago, **extra):
+    began = datetime.now(timezone.utc) - timedelta(minutes=minutes_ago)
+    f = tmp_path / "s.jsonl"
+    f.write_text(json.dumps({"promptId": "other", "timestamp": "2026-01-01T00:00:00Z"}) + "\n"
+                 + json.dumps({"promptId": "p1", "timestamp": began.isoformat()}) + "\n")
+    return {"hook_event_name": "Stop", "cwd": "C:\\x\\my-app", "transcript_path": str(f), "prompt_id": "p1",
+            "last_assistant_message": "Done.", "background_tasks": []} | extra
+
+
+def test_only_long_finished_tasks_are_worth_a_tap(tmp_path):
+    settings = store.DEFAULTS
+    assert events.note_for(stop_event(tmp_path, 3), settings)["kind"] == "done"
+    assert events.note_for(stop_event(tmp_path, 1), settings) is None
+    assert events.note_for(stop_event(tmp_path, 3, background_tasks=[{"type": "subagent"}]), settings) is None
+    assert events.note_for(stop_event(tmp_path, 3, background_tasks=[{"type": "shell"}]), settings)
+    asks = {"hook_event_name": "Notification", "message": "Claude needs your permission"}
+    assert events.note_for(asks, settings)["kind"] == "needs"
+
+
+def test_hook_leaves_notes_only_when_useful(tmp_path, monkeypatch):
+    looking = [False]
+    monkeypatch.setattr(events, "looking", lambda: looking[0])
+    monkeypatch.delenv("CLAUDE_CODE_ENTRYPOINT", raising=False)
+
+    def fire(raw=None):
+        raw = raw or json.dumps(stop_event(tmp_path, 3)).encode()
+        monkeypatch.setattr(events.sys, "stdin", type("In", (), {"buffer": io.BytesIO(raw)}))
+        events.main()
+        return len(events.collect())
+
+    assert fire() == 0  # not running
+    events.PID.parent.mkdir(exist_ok=True)
+    events.PID.touch()
+    assert fire() == 1
+    assert fire(b"garbage") == 0  # and no crash
+    looking[0] = True
+    assert fire() == 0
+    store.save(look=False)
+    assert fire() == 1  # told not to check
+    looking[0] = False
+    monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "sdk-cli")
+    assert fire() == 0
+    events.leave({"kind": "done", "cwd": "", "at": 0})
+    assert events.collect() == [] and not list(events.NOTES.iterdir())  # too old to matter
+
+
+@pytest.mark.parametrize("message, spoken", [
+    ("**Fixed.** See [the log](x.md).", "Fixed."),
+    ("## Result\n\n| a | b |\n\n```py\nx = 1\n```\nAll tests pass now. More.", "All tests pass now."),
+    ("Here's what changed:\n- a", "Here's what changed."),
+    ("", ""), ("word " * 60, ""),
+])
+def test_headline(message, spoken):
+    assert speech.headline(message) == spoken
+
+
+def test_titles_and_name_take_turns(sandbox):
+    cli.cmd_callme(["boss", "chief", "sir"])
+    cli.cmd_name(["Siobhan", "shi-VAWN"])
+    s = store.load()
+    assert (s["name"], s["pronounce"]) == ("Siobhan", {"Siobhan": "shi-VAWN"})
+    called = [speech.address(s) for _ in range(60)]
+    assert set(called) == {"boss", "chief", "sir", "Siobhan"} and all(a != b for a, b in zip(called, called[1:]))
+    cli.cmd_name(["off"])
+    assert store.load()["name"] == ""
+
+
+def test_send_and_run(tmp_path, monkeypatch, capfd):
+    on = [False]
+    monkeypatch.setattr(watcher, "running", lambda: on[0])
+    monkeypatch.chdir(tmp_path)
+
+    def run(*args):
+        with pytest.raises(SystemExit) as end:
+            cli.cmd_run(list(args))
+        return end.value.code, [spoken(n) for n in events.collect()]
+
+    project = speech.project_name(str(tmp_path))
+    cli.cmd_send(["hi"])
+    assert events.collect() == []
+    assert run(sys.executable, "-c", "print('out')") == (0, [])
+    assert "out" in capfd.readouterr().out
+    on[0] = True
+    cli.cmd_send(["Backup finished"])
+    cli.cmd_send(["Tea, {you}."])
+    first, second = events.collect()
+    assert first["key"] != second["key"]
+    assert [spoken(n) for n in (first, second)] == ["Boss, Backup finished", "Tea, boss."]
+    assert run("cmd", "/c", "exit 3") == (3, [f"Boss, cmd /c exit failed, in {project}."])
+    assert run("echo test && echo two") == (0, [f"Boss, echo test and the rest passed, in {project}."])
+    with pytest.raises(store.UserError):
+        cli.cmd_run(["no-such-program"])
+
+
+@pytest.mark.parametrize("sound, yes", [("shi-VAWN", True), ("/ʃɪˈvɔːn/", True), ("WIN", True), ("Shivawn", False), ("koo ber netties", False)])
+def test_is_phonetic(sound, yes):
+    assert speech.is_phonetic(sound) == yes
+
+
+def test_project_names(tmp_path, monkeypatch):
+    app = tmp_path / "my-app"
+    (app / "src").mkdir(parents=True)
+    monkeypatch.chdir(app)
+    assert speech.project_name(str(app)) == "my app"
+    cli.cmd_project(["The", "Shop"])
+    assert speech.project_name(str(app)) == speech.project_name(str(app / "src")) == speech.project_name(str(app).upper()) == "The Shop"
+    assert speech.project_name(str(tmp_path / "other")) == "other"
+    cli.cmd_project(["off"])
+    assert speech.project_name(str(app)) == "my app"
+
+
+def test_every_command_has_help(monkeypatch, capsys):
+    from shoulder_tap.helptext import PAGES
+    assert set(PAGES) == set(cli.COMMANDS) | {"use"}
+
+    def tap(*args):
+        monkeypatch.setattr(sys, "argv", ["tap", *args])
+        try:
+            cli.main()
+        except SystemExit:
+            pass
+        return capsys.readouterr().out
+
+    monkeypatch.setattr(cli.ui.console, "_file", None)
+    for name in cli.COMMANDS:
+        assert PAGES[name][0][:20] in tap(name, "--help") and PAGES[name][0][:20] in tap("help", name)
+    assert store.load() == store.DEFAULTS  # asking for help changes nothing
+    assert "take turns" in tap("puck", "--help")
+    assert "tap speed" in tap("sped")
+    ran = []
+    monkeypatch.setitem(cli.COMMANDS, "run", ran.append)
+    tap("run", "npm", "--help")
+    assert ran == [["npm", "--help"]]
+
+
+def test_quiet_times():
+    at = lambda h, m=0: datetime(2026, 5, 1, h, m)
+    night = store.DEFAULTS | {"quiet": manners.parse_hours("11pm-8am")}
+    assert night["quiet"] == ["23:00", "08:00"] == manners.parse_hours("23 to 8:00")
+    assert [bool(manners.quiet_reason(night, at(h))) for h in (22, 23, 3, 8)] == [False, True, True, False]
+    day = store.DEFAULTS | {"quiet": manners.parse_hours("9:30-12am")}
+    assert day["quiet"] == ["09:30", "00:00"] and manners.quiet_reason(day, at(23, 59)) and not manners.quiet_reason(day, at(0))
+    muted = store.DEFAULTS | {"mute_until": at(12).timestamp()}
+    assert manners.quiet_reason(muted, at(11, 59)) == "muted" and not manners.quiet_reason(muted, at(12))
+    assert not manners.quiet_reason(store.DEFAULTS, at(3))  # off unless asked for
+    assert [manners.parse_duration(t) for t in ("1h", "30m", "1h30m", "45", "2 hours")] == [3600, 1800, 5400, 2700, 7200]
+    for bad in ("", "soon", "0m", "999h"):
+        with pytest.raises(store.UserError):
+            manners.parse_duration(bad)
+    for bad in ("11pm", "25-8", "8-8", "13pm-8am", "a-b"):
+        with pytest.raises(store.UserError):
+            manners.parse_hours(bad)
+
+
+def test_hotkeys():
+    assert manners.parse_hotkey("Ctrl+Alt+S") == (3, 0x53) and manners.parse_hotkey("pause") == (0, 0x13) and manners.parse_hotkey("f9") == (0, 0x78)
+    for bad in ("s", "shift+s", "ctrl", "ctrl+banana", "hyper+s", ""):
+        with pytest.raises(store.UserError):
+            manners.parse_hotkey(bad)
+
+
+def test_taken_hotkey_is_swapped(monkeypatch):
+    monkeypatch.setattr(manners, "hotkey_free", lambda k: k != "ctrl+alt+x")
+    assert manners.free_hotkey("pause") == "pause" and manners.free_hotkey("ctrl+alt+x") == "ctrl+alt+h"
+    with pytest.raises(store.UserError):
+        cli.cmd_hotkey(["ctrl+alt+x"])
+
+
+def test_common_lines_are_prepared_once(monkeypatch):
+    made = []
+    monkeypatch.setattr(speech, "synthesize", lambda text, voice, settings: made.append(text) or b"clip")
+    monkeypatch.setattr(speech, "_prepared", {})
+    s = store.DEFAULTS | {"call_me": ["boss", "sir"]}
+    lines = speech.common_lines(["needs"], ["C:\\x\\my-app"], s)
+    for _ in range(4):
+        speech.prepare_one(lines, s)
+    assert made == ["Boss, Claude needs you in my app.", "Sir, Claude needs you in my app."]
+    speech.prepare_one([], s)
+    assert speech._prepared == {}
+
+
+def test_ready_made_styles_are_sound():
+    for name, style in styles.STYLES.items():
+        assert styles._checked(style, name) == styles.find(name)[1]
+        assert set(re.findall(r"{(.*?)}", json.dumps([style["greetings"], style["lines"]]).replace('{"', ""))) <= {"you", "project"}
+
+
+def test_style_can_be_undone_and_shared(tmp_path, monkeypatch, sandbox):
+    monkeypatch.chdir(tmp_path)
+    store.save(greetings=["Hi Nguyen, boss. {project}.", "Boss, news on The Shop."], name="Nguyen", projects={"x": "The Shop"}, voice="am_puck")
+    before = store.load()
+    cli.cmd_style(["butler"])
+    cli.cmd_style(["buddy"])
+    s = store.load()
+    assert (s["style"], s["voice"], s["name"]) == ("buddy", "am_puck", "Nguyen") and s["greetings"] != before["greetings"]
+    cli.cmd_style(["undo"])
+    assert store.load() == before
+    cli.cmd_style(["save", "mine"])
+    shared = (tmp_path / "mine.json").read_text()
+    assert json.loads(shared)["greetings"] == ["Hi {you}, {you}. {project}.", "{you}, news on {project}."]
+    cli.cmd_style(["mine.json"])
+    assert store.load()["style"] == "mine"
+    with pytest.raises(store.UserError):  # never overwrites
+        cli.cmd_style(["save", "mine"])
+    for bad in ('{"voice": "nobody"}', '{"speed": 99}', '{"greetings": "hi"}', '{"lines": {}}', "[]", "nope", '{"hooks": 1}'):
+        (tmp_path / "bad.json").write_text(bad)
+        with pytest.raises(store.UserError):
+            cli.cmd_style(["bad.json"])
+
+
+def test_voice_for_a_folder(tmp_path, monkeypatch):
+    (tmp_path / "app/src").mkdir(parents=True)
+    monkeypatch.chdir(tmp_path / "app")
+    cli.cmd_here(["emma"])
+    s = store.load()
+    assert store.voices_of(s, str(tmp_path / "app/src")) == ["bf_emma"] and store.voices_of(s, str(tmp_path)) == store.voices_of(s) == ["af_heart"]
+    assert {v for _, v in speech.common_lines(["done"], [str(tmp_path / "app")], s)} == {"bf_emma"}
+    cli.cmd_here(["off"])
+    assert store.load()["voices_here"] == {}
+
+
+def test_detail():
+    assert speech.shorten("recap", "Hi boss.", "It works. Next, ship it.") == "Hi boss. It works."
+    assert speech.shorten("done", "Boss, done.", "The tests pass.") == "Boss, done."
+    cli.cmd_detail(["short"])
+    assert store.load()["detail"] == "short"
+    assert len({speech.chime(k) for k in ("needs", "done", "recap")}) == 3
+
+
+def test_subfolders_are_called_after_their_project(tmp_path):
+    for project in ("shop-api", "blog"):
+        (tmp_path / project / "src/lib").mkdir(parents=True)
+        (tmp_path / project / ".git").mkdir()
+    name = lambda *parts: speech.project_name(str(tmp_path.joinpath(*parts)))
+    assert name("shop-api", "src", "lib") == name("shop-api") == "shop api"
+    assert name("blog", "src") == "blog"
+    assert name("blog", ".claude", "worktrees", "fix-login") == "blog"
+    assert name("loose", "notes") == "notes"  # no .git anywhere: the folder itself
+
+
+def test_menu(monkeypatch, sandbox):
+    from shoulder_tap import menu
+    labels = [r[0] if r else None for r in menu.rows(store.load())]
+    go = lambda label: labels.index(label)
+    answers = iter([go("Style"), "butler", go("Speed"), "1.3", go("Tells you about"), ["needs"], go("Quiet hours"), "nonsense",
+                    go("Quiet hours"), "11pm-8am", go("Finished means"), 10, go("During calls"), "quiet", go("Calls you"), "chief, big cheese", "leave"])
+    monkeypatch.setattr(menu, "ask", lambda *a, **k: next(answers))
+    menu.run()
+    s = store.load()
+    assert (s["style"], s["speed"], s["recaps"], s["done_after"], s["calls"]) == ("butler", 1.3, False, 10, True)
+    assert s["quiet"] == ["23:00", "08:00"] and s["call_me"] == ["chief", "big cheese"] and hooks.enabled("needs")
+    menu.rows(s)
+
+
+def test_update(monkeypatch):
+    from shoulder_tap import update
+    assert update.newer("1.10.0", "1.9.3") and not update.newer("1.1.0", "1.1.0")
+    text = update.script("C:\\it's\\uv.exe", update.ZIP, True, 42)
+    assert "'C:\\it''s\\uv.exe'" in text and text.index("Wait-Process -Id 42") < text.index("tool install") < text.index("tap.exe")
+    assert "tap.exe" not in update.script("uv", update.ZIP, False, 42)
+
+
+def test_messages_sent_in_the_same_instant_all_arrive(monkeypatch):
+    monkeypatch.setattr(watcher, "running", lambda: True)
+    monkeypatch.setattr(events.time, "time_ns", lambda: 1)
+    for n in range(12):
+        cli.deliver(f"message {n}")
+    notes = events.collect()
+    assert [n["message"] for n in notes] == [f"message {n}" for n in range(12)] and len({n["key"] for n in notes}) == 12
