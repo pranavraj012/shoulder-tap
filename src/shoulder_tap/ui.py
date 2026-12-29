@@ -35,7 +35,7 @@ COMMANDS = [
     ("Setup", [
         ("setup", "The guided setup"),
         ("autostart on", "Start with Claude Code, or off"),
-        ("wait on", "If you've left the PC, wait until you're back"),
+        ("wait on", "Hold recaps until you're back"),
         ('say "Hello"', "Say anything"),
         ("doctor", "Find out why it's silent"),
         ("uninstall", "Remove settings and voices"),
