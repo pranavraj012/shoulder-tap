@@ -268,19 +268,44 @@ def prepare_one(lines, settings):
 
 
 def play(clip, stop=None):
-    """Play a clip, returning early if stop is set."""
+    """Play a clip to its real end, or stop at once if stop is set.
+
+    Windows starts sounds late, and later still on a busy PC, so the clip's length doesn't say
+    when it's over. This asks the sound device instead.
+    """
     import ctypes
-    winmm = ctypes.WinDLL("winmm")
-    winmm.PlaySoundW.argtypes = [ctypes.c_char_p, ctypes.c_void_p, ctypes.c_uint]
-    with wave.open(io.BytesIO(clip)) as w:
-        ends = time.monotonic() + w.getnframes() / w.getframerate() + 0.12
+    from ctypes import wintypes as w
+
+    class Format(ctypes.Structure):
+        _fields_ = [("tag", w.WORD), ("channels", w.WORD), ("rate", w.DWORD), ("bytes_per_second", w.DWORD),
+                    ("block", w.WORD), ("bits", w.WORD), ("extra", w.WORD)]
+
+    class Header(ctypes.Structure):
+        _fields_ = [("data", ctypes.c_char_p), ("length", w.DWORD), ("recorded", w.DWORD), ("user", ctypes.c_void_p),
+                    ("flags", w.DWORD), ("loops", w.DWORD), ("next", ctypes.c_void_p), ("reserved", ctypes.c_void_p)]
+
+    with wave.open(io.BytesIO(clip)) as f:
+        rate, sound = f.getframerate(), f.readframes(f.getnframes())
+    sound += bytes(rate // 5 * 2)  # a little silence, so nothing audible is lost when the device closes
+    winmm, device = ctypes.WinDLL("winmm"), w.HANDLE()
+    winmm.waveOutOpen.argtypes = [ctypes.POINTER(w.HANDLE), w.UINT, ctypes.POINTER(Format), ctypes.c_void_p, ctypes.c_void_p, w.DWORD]
+    for name in ("waveOutPrepareHeader", "waveOutWrite", "waveOutUnprepareHeader"):
+        getattr(winmm, name).argtypes = [w.HANDLE, ctypes.POINTER(Header), w.UINT]
+    winmm.waveOutReset.argtypes = winmm.waveOutClose.argtypes = [w.HANDLE]
+    problem = UserError("Windows couldn't play the sound. Check that an output device is connected.")
+    if winmm.waveOutOpen(device, 0xFFFFFFFF, Format(1, 1, rate, rate * 2, 2, 16, 0), None, None, 0):
+        raise problem
+    header, size = Header(sound, len(sound)), ctypes.sizeof(Header)
     try:
-        if not winmm.PlaySoundW(clip, None, 0x7):  # from memory, in the background, no system beep
-            raise UserError("Windows couldn't play the sound. Check that an output device is connected.")
-        while (left := ends - time.monotonic()) > 0 and not (stop and stop.is_set()):
-            time.sleep(min(left, 0.03))
+        if winmm.waveOutPrepareHeader(device, header, size) or winmm.waveOutWrite(device, header, size):
+            raise problem
+        give_up = time.monotonic() + len(sound) / rate / 2 + 10  # in case the device disappears
+        while not header.flags & 1 and not (stop and stop.is_set()) and time.monotonic() < give_up:  # 1: finished
+            time.sleep(0.02)
     finally:
-        winmm.PlaySoundW(None, None, 0)
+        winmm.waveOutReset(device)
+        winmm.waveOutUnprepareHeader(device, header, size)
+        winmm.waveOutClose(device)
 
 
 def speak(text, voice=None, settings=None, stop=None):
