@@ -1,5 +1,5 @@
 """The `tap` command."""
-import os, random, shutil, subprocess, sys, time, uuid
+import os, random, re, shutil, subprocess, sys, time, uuid
 
 from . import bubble, chimes, events, hooks, manners, speech, store, styles, talk, ui, watcher
 from .store import CLAUDE, DATA, DEFAULTS, LOG, UserError, for_folder, load, names_of, save, voices_of
@@ -400,16 +400,28 @@ def cmd_detail(args):
 
 
 def cmd_bubble(args):
-    settings = load()
-    places = bubble.PLACES
-    if args not in (["on"], ["off"], *([p] for p in places)):
-        raise UserError(f"The bubble is {'on, at the ' + settings['bubble_at'] if settings['bubble'] else 'off'}. Change it with: tap bubble on, or off\nOr choose where: {', '.join(places)}")
+    settings, change = load(), {}
+    if not args:
+        ui.bubble(settings)
+        return
     if args == ["off"]:
         save(bubble=False, talk=False)
         ui.ok("No bubble. You'll only hear it" + (", and hold to talk is off too, because it needs the bubble" if settings["talk"] else ""))
         return
-    settings = save(bubble=True, **({} if args == ["on"] else {"bubble_at": args[0]}))
-    ui.ok(f"It will show what it's saying at the {settings['bubble_at'].replace('-', ' ')} of your main screen")
+    words = [a.lower() for a in args]
+    if words[0] in ("color", "colour") and len(words) == 2:
+        if words[1] not in bubble.COLORS and not re.fullmatch(r"#[0-9a-f]{6}", words[1]):
+            raise UserError(f"Choose from {', '.join(bubble.COLORS)}, or give your own like: tap bubble color \"#3366ff\"")
+        change["bubble_color"] = words[1]
+    else:
+        for word in words:  # several at once is fine: tap bubble top-right large light
+            setting = next((k for k, options in (("bubble_at", bubble.PLACES), ("bubble_size", bubble.SIZES), ("bubble_theme", (*bubble.THEMES, "auto"))) if word in options), None)
+            if not setting and word != "on":
+                raise UserError(f'The bubble doesn\'t know "{word}". Run tap bubble to see the choices')
+            if setting:
+                change[setting] = word
+    settings = save(bubble=True, **change)
+    ui.ok("The bubble is on: " + ", ".join(settings[k].replace("-", " ") for k in ("bubble_at", "bubble_size", "bubble_theme", "bubble_color")))
     if bubble.full_screen():
         ui.console.print("  [dim]Something is full screen, so the bubble is staying away for now[/]")
     voice, folder = voices_of(settings, os.getcwd())[0], os.getcwd()

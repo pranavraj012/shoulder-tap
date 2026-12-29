@@ -41,6 +41,9 @@ DEFAULTS = {
     "chime_volume": 100,
     "bubble": False,  # show the words in a small window
     "bubble_at": "bottom-right",
+    "bubble_size": "normal",
+    "bubble_theme": "dark",  # or "light", or "auto" to match Windows
+    "bubble_color": "coral",  # a name from bubble.py, or something like "#3366ff"
     "talk": False,  # hold a key to reply, using Claude Code's own dictation
     "talk_key": "rightctrl+rightalt",
     "voices_here": {},  # folder -> voice or voices

@@ -8,7 +8,10 @@ from ctypes import wintypes
 from pathlib import Path
 
 PLACES = ("bottom-right", "bottom-left", "top-right", "top-left", "bottom", "top")
-PANEL, INK, DIM, ACCENT = "#1f2226", "#f1efe9", "#8d949c", "#e07a5f"
+SIZES = {"small": 0.85, "normal": 1, "large": 1.3}
+THEMES = {"dark": ("#1f2226", "#f1efe9", "#8d949c"), "light": ("#fbfaf7", "#1f2226", "#666d75")}  # background, words, title
+COLORS = {"coral": ("#e07a5f", "#b8492c"), "teal": ("#4fb3a5", "#1f7a6d"), "blue": ("#6ea8fe", "#2563c9"),  # for dark, for light
+          "green": ("#98a84b", "#5f6e1c"), "gold": ("#e0b04f", "#8a6410"), "pink": ("#f08fb0", "#b83a68"), "gray": ("#a9b0b8", "#5b636b")}
 STEP = 0.05  # seconds between levels
 SOUND_STARTS = 0.25  # Windows takes about this long to begin playing
 
@@ -18,6 +21,20 @@ def full_screen():
     state = ctypes.c_int()
     ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state))
     return state.value in (2, 3, 4)
+
+
+def appearance(settings):
+    """(scale, background, words, title, accent) from the settings."""
+    theme = settings["bubble_theme"]
+    if theme == "auto":
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
+                theme = "light" if winreg.QueryValueEx(key, "AppsUseLightTheme")[0] else "dark"
+        except OSError:
+            theme = "dark"
+    color = settings["bubble_color"]
+    return (SIZES[settings["bubble_size"]], *THEMES[theme], COLORS[color][theme == "light"] if color in COLORS else color)
 
 
 def levels(clip):
@@ -49,7 +66,7 @@ class Bubble:
     last = None
 
     def __init__(self, settings, project, voice, pid=0):
-        self.wanted, self.where = settings["bubble"], settings["bubble_at"]
+        self.wanted, self.where, self.look = settings["bubble"], settings["bubble_at"], settings
         self.reply = {"pid": pid, "key": settings["talk_key"], "to": project} if pid and settings["talk"] else None
         self.title, self.process, self.linger = f"{voice}  ·  {project}" if project else voice, None, 0.7
 
@@ -59,7 +76,7 @@ class Bubble:
                 if Bubble.last and Bubble.last.poll() is None:
                     Bubble.last.kill()  # still fading from the message before
                 self.process = Bubble.last = subprocess.Popen(
-                    [str(Path(sys.executable).with_name("pythonw.exe")), "-m", "shoulder_tap", "_bubble", self.where],
+                    [str(Path(sys.executable).with_name("pythonw.exe")), "-m", "shoulder_tap", "_bubble", self.where, *map(str, appearance(self.look))],
                     stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError:
             logging.getLogger("shoulder_tap").exception("could not show the bubble")
@@ -86,7 +103,7 @@ class Bubble:
             pass
 
 
-def main(where):
+def main(where, scale, PANEL, INK, DIM, ACCENT):
     """The window itself. Reads what to show from stdin."""
     import queue, threading
     import tkinter as tk
@@ -105,7 +122,7 @@ def main(where):
     root.withdraw()
     root.overrideredirect(True)
     root.attributes("-topmost", True, "-alpha", 0.0)
-    px = lambda n: round(n * root.winfo_fpixels("1i") / 96)
+    px = lambda n: round(n * float(scale) * root.winfo_fpixels("1i") / 96)
     canvas = tk.Canvas(root, bg=PANEL, highlightthickness=0, width=px(430), height=px(90))
     canvas.pack()
     small, normal = fonts.Font(family="Segoe UI", size=-px(12)), fonts.Font(family="Segoe UI", size=-px(16))
@@ -117,7 +134,7 @@ def main(where):
     # never active, not in the taskbar or Alt+Tab, clicks go through to what's underneath
     put(window, -20, get(window, -20) | 0x08000000 | 0x80000 | 0x80 | 0x20)
     dwm.DwmSetWindowAttribute(wintypes.HWND(window), 33, ctypes.byref(ctypes.c_int(2)), 4)  # round corners on Windows 11
-    dwm.DwmSetWindowAttribute(wintypes.HWND(window), 34, ctypes.byref(ctypes.c_int(0x5F7AE0)), 4)  # the accent colour as a thin outline
+    dwm.DwmSetWindowAttribute(wintypes.HWND(window), 34, ctypes.byref(ctypes.c_int(int(ACCENT[5:7] + ACCENT[3:5] + ACCENT[1:3], 16))), 4)  # the accent colour as a thin outline
     moves = ctypes.c_int(1)
     user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(moves), 0)  # off if animations are turned off in Windows
     area = wintypes.RECT()

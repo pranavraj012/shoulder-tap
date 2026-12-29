@@ -160,7 +160,14 @@ A style sets the voice, speed and wording. You start with the secretary. `tap st
 | Your own sound (a `.wav`, up to 3 seconds) | `tap chime "C:\Sounds\ding.wav"` |
 | It quieter | `tap chime volume 60` |
 
-**See it too:** `tap bubble on` shows the words in a small window while it talks. It never takes a click or your typing, and stays hidden while anything is full screen. `tap bubble top-right` moves it. If you share your screen, others can see it.
+**See it too:** `tap bubble on` shows the words in a small window while it talks. It never takes a click or your typing, and stays hidden while anything is full screen. If you share your screen, others can see it.
+
+| You want | Run |
+|---|---|
+| It somewhere else | `tap bubble top-right` |
+| It bigger or smaller | `tap bubble large`, `tap bubble small` |
+| It light, or matching Windows | `tap bubble light`, `tap bubble auto` |
+| Another color | `tap bubble color teal`, or your own: `tap bubble color "#3366ff"` |
 
 **Too chatty?** `tap detail short` keeps it to one line, and `tap detail chime` to a sound. `tap again` gives you the whole message either way.
 

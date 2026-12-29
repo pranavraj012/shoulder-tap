@@ -703,3 +703,28 @@ def test_nothing_speaks_over_you():
     talk.TALKING.parent.mkdir(parents=True, exist_ok=True)
     talk.TALKING.touch()
     assert watcher.should_hold(store.load())
+
+
+def test_bubble_looks():
+    cli.cmd_bubble(["Top-Right", "large", "light"])
+    cli.cmd_bubble(["color", "teal"])
+    s = store.load()
+    assert (s["bubble"], s["bubble_at"], s["bubble_size"], s["bubble_theme"], s["bubble_color"]) == (True, "top-right", "large", "light", "teal")
+    assert bubble.appearance(s) == (1.3, *bubble.THEMES["light"], bubble.COLORS["teal"][1])
+    cli.cmd_bubble(["colour", "#3366FF"])
+    assert bubble.appearance(store.load())[-1] == "#3366ff"
+    assert bubble.appearance(store.load() | {"bubble_theme": "auto"})[1] in ("#1f2226", "#fbfaf7")
+    before = store.load()
+    for bad in (["huge"], ["color", "red; rm"], ["color"], ["top", "huge"]):
+        with pytest.raises(store.UserError):
+            cli.cmd_bubble(bad)
+    assert store.load() == before
+
+    def contrast(a, b):
+        def light(c):
+            parts = [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            return sum(k * (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for k, v in zip((0.2126, 0.7152, 0.0722), parts))
+        x, y = sorted((light(a), light(b)), reverse=True)
+        return (x + 0.05) / (y + 0.05)
+    for i, (panel, ink, dim) in enumerate(bubble.THEMES.values()):
+        assert all(contrast(panel, c) >= 4.5 for c in (ink, dim, *(pair[i] for pair in bubble.COLORS.values())))  # easy to read

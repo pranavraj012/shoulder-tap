@@ -20,7 +20,7 @@ def rows(s):
         ("Tells you about", ", ".join(about) or "nothing", taps),
         ("How much it says", s["detail"], detail),
         ("Chime before it speaks", chimes.summary(s), chime),
-        ("Bubble with the words", s["bubble_at"].replace("-", " ") if s["bubble"] else "off", lambda s: cli.cmd_bubble([pick("Show the words in a small window?", [(p.replace("-", " ").capitalize(), p) for p in bubble.PLACES] + [("Off", "off")])])),
+        ("Bubble with the words", s["bubble_at"].replace("-", " ") if s["bubble"] else "off", popup),
         ("Hold to talk", talk.spoken_key(s["talk_key"]) if s["talk"] else "off", talking),
         ("Finished means", f"{s['done_after']:g} min or more", minutes),
         None,
@@ -99,6 +99,15 @@ def chime(s):
 
 def talking(s):
     cli.cmd_talk([pick("Hold to talk:", [("Turn it off", "off") if s["talk"] else ("Turn it on", "on"), ("Change the key", "key")])])
+
+
+def popup(s):
+    what = pick("Bubble:", [("Place", "place"), ("Size", "size"), ("Light or dark", "look"), ("Color", "color"), ("Turn it off", "off") if s["bubble"] else ("Turn it on", "on")])
+    if what in ("on", "off"):
+        return cli.cmd_bubble([what])
+    options = {"place": bubble.PLACES, "size": bubble.SIZES, "look": (*bubble.THEMES, "auto"), "color": bubble.COLORS}[what]
+    choice = pick(f"{what.capitalize()}:", [(n.replace("-", " ").capitalize() if n != "auto" else "Match Windows", n) for n in options])
+    cli.cmd_bubble(["color", choice] if what == "color" else [choice])
 
 
 def minutes(s):

@@ -10,6 +10,7 @@ from rich.text import Text
 
 from . import manners, styles
 from .helptext import PAGES
+from . import bubble as looks
 from . import chimes as sounds
 from .store import names_of, voices_of
 from .talk import spoken_key
@@ -48,6 +49,7 @@ COMMANDS = [
         ("style butler", "Use one. tap style undo goes back"),
         ("detail short", "One line. Or chime, or full"),
         ("bubble on", "Show the words in a small window"),
+        ("bubble large light", "Its place, size and look: tap bubble"),
         ("talk on", "Hold a key to reply by voice"),
         ("talk key mouse4", "Choose the key, or press it: tap talk key"),
         ("chime", "The sound before it speaks. See them all"),
@@ -135,6 +137,20 @@ def chimes(settings):
     t.add_row("Hear one", "tap chime test glow")
     t.add_row("Use it", "tap chime glow, or tap chime done glow")
     panel(t, "chime")
+
+
+def bubble(settings):
+    t = Table.grid(padding=(0, 3))
+    t.add_column(style="bold")
+    t.add_column()
+    for label, key, options in (("Place", "bubble_at", looks.PLACES), ("Size", "bubble_size", looks.SIZES), ("Look", "bubble_theme", (*looks.THEMES, "auto")), ("Color", "bubble_color", looks.COLORS)):
+        names = [*options] + ([settings[key]] if settings[key] not in options else [])
+        t.add_row(label, Text("  ").join(Text(n, style=f"bold {ACCENT}" if n == settings[key] else "dim") for n in names))
+    t.add_row("", "")
+    t.add_row("Now", "on" if settings["bubble"] else "off   turn on with tap bubble on")
+    t.add_row("Change it", "tap bubble top-right large light")
+    t.add_row("", 'tap bubble color teal, or your own: "#3366ff"')
+    panel(t, "bubble")
 
 
 def status(settings, on, hooks):
