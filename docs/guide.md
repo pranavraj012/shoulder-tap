@@ -55,6 +55,13 @@ Quiet hours and waiting for calls are off unless you turn them on. If another ap
 | It bigger or smaller | `tap bubble large`, `tap bubble small` |
 | It light, or matching Windows | `tap bubble light`, `tap bubble auto` |
 | Another color | `tap bubble color teal`, or your own: `tap bubble color "#3366ff"` |
+| Another background | `tap bubble background "#14213d"` |
+| Another animation | `tap bubble wave`. Also `bars`, `dots`, `ring` or `none` |
+| Several changes at once | `tap bubble top-right large light wave` |
+
+With your own background, the words turn light or dark by themselves so you can always read them.
+
+<img src="bubbles.png" width="640" alt="Five bubbles: bars in coral, a teal wave on navy, gold dots, a pink ring on a light background, and one with no animation">
 
 ## Full-screen games and films
 

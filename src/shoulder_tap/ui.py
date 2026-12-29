@@ -50,6 +50,7 @@ COMMANDS = [
         ("detail short", "One line. Or chime, or full"),
         ("bubble on", "Show the words in a small window"),
         ("bubble large light", "Its place, size and look: tap bubble"),
+        ("bubble wave", "What moves with the voice"),
         ("bubble catchup off", "Don't show what I missed in full screen"),
         ("talk on", "Hold a key to reply by voice"),
         ("talk key mouse4", "Choose the key, or press it: tap talk key"),
@@ -146,7 +147,7 @@ def bubble(settings):
     t = Table.grid(padding=(0, 3))
     t.add_column(style="bold")
     t.add_column()
-    for label, key, options in (("Place", "bubble_at", looks.PLACES), ("Size", "bubble_size", looks.SIZES), ("Look", "bubble_theme", (*looks.THEMES, "auto")), ("Color", "bubble_color", looks.COLORS)):
+    for label, key, options in (("Place", "bubble_at", looks.PLACES), ("Size", "bubble_size", looks.SIZES), ("Look", "bubble_theme", (*looks.THEMES, "auto")), ("Color", "bubble_color", looks.COLORS), ("Animation", "bubble_motion", looks.MOTIONS)):
         names = [*options] + ([settings[key]] if settings[key] not in options else [])
         t.add_row(label, Text("  ").join(Text(n, style=f"bold {ACCENT}" if n == settings[key] else "dim") for n in names))
     t.add_row("", "")
@@ -154,6 +155,8 @@ def bubble(settings):
     t.add_row("After full screen", "shows what you missed" if settings["bubble_catch_up"] else "shows nothing")
     t.add_row("Change it", "tap bubble top-right large light")
     t.add_row("", 'tap bubble color teal, or your own: "#3366ff"')
+    t.add_row("", 'tap bubble wave')
+    t.add_row("", 'tap bubble background "#14213d"')
     panel(t, "bubble")
 
 

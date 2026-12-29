@@ -202,7 +202,9 @@ Shows what it's saying in a small window. Off unless you turn it on.
 | `tap bubble large` | Or small, normal |
 | `tap bubble light` | Or dark, or auto to match Windows |
 | `tap bubble color teal` | Or your own, like "#3366ff" |
-| `tap bubble top large light` | Several at once |
+| `tap bubble background "#14213d"` | Your own background. The words stay readable |
+| `tap bubble wave` | What moves with the voice: bars, wave, dots, ring or none |
+| `tap bubble top large light wave` | Several at once |
 | `tap bubble catchup off` | Don't show what you missed during full screen |
 | `tap bubble off` |  |
 

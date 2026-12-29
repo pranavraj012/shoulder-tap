@@ -102,10 +102,12 @@ def talking(s):
 
 
 def popup(s):
-    what = pick("Bubble:", [("Place", "place"), ("Size", "size"), ("Light or dark", "look"), ("Color", "color"), ("Turn it off", "off") if s["bubble"] else ("Turn it on", "on")])
+    what = pick("Bubble:", [("Place", "place"), ("Size", "size"), ("Light or dark", "look"), ("Color", "color"), ("Background", "background"), ("Animation", "animation"), ("Turn it off", "off") if s["bubble"] else ("Turn it on", "on")])
     if what in ("on", "off"):
         return cli.cmd_bubble([what])
-    options = {"place": bubble.PLACES, "size": bubble.SIZES, "look": (*bubble.THEMES, "auto"), "color": bubble.COLORS}[what]
+    if what == "background":
+        return cli.cmd_bubble(["background", typed("Background color, or dark, light or auto:", "#14213d").lower()])
+    options = {"place": bubble.PLACES, "size": bubble.SIZES, "look": (*bubble.THEMES, "auto"), "color": bubble.COLORS, "animation": bubble.MOTIONS}[what]
     choice = pick(f"{what.capitalize()}:", [(n.replace("-", " ").capitalize() if n != "auto" else "Match Windows", n) for n in options])
     cli.cmd_bubble(["color", choice] if what == "color" else [choice])
 

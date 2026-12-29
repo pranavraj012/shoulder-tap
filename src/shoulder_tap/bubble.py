@@ -4,7 +4,7 @@ It runs as its own program, only while something is being said, so a problem her
 voice. It never takes the focus, and stays away while something is full screen. The × closes it, and
 a click anywhere else goes to Claude's window.
 """
-import ctypes, io, json, logging, re, subprocess, sys, time
+import ctypes, io, json, logging, math, re, subprocess, sys, time
 from ctypes import wintypes
 from pathlib import Path
 
@@ -13,6 +13,7 @@ SIZES = {"small": 0.85, "normal": 1, "large": 1.3}
 THEMES = {"dark": ("#1f2226", "#f1efe9", "#8d949c"), "light": ("#fbfaf7", "#1f2226", "#666d75")}  # background, words, title
 COLORS = {"coral": ("#e07a5f", "#b8492c"), "teal": ("#4fb3a5", "#1f7a6d"), "blue": ("#6ea8fe", "#2563c9"),  # for dark, for light
           "green": ("#98a84b", "#5f6e1c"), "gold": ("#e0b04f", "#8a6410"), "pink": ("#f08fb0", "#b83a68"), "gray": ("#a9b0b8", "#5b636b")}
+MOTIONS = ("bars", "wave", "dots", "ring", "none")  # what moves with the voice
 STEP = 0.05  # seconds between levels
 SOUND_STARTS = 0.25  # Windows takes about this long to begin playing
 
@@ -22,6 +23,22 @@ def full_screen():
     state = ctypes.c_int()
     ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state))
     return state.value in (2, 3, 4)
+
+
+def contrast(a, b):
+    """How well one colour stands out from another, from 1 to 21. Small text needs 4.5."""
+    def light(color):
+        parts = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        return sum(k * (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for k, v in zip((0.2126, 0.7152, 0.0722), parts))
+    x, y = sorted((light(a), light(b)), reverse=True)
+    return (x + 0.05) / (y + 0.05)
+
+
+def words_on(panel):
+    """(background, words, title) for a background of your own, always readable."""
+    ink = max("#ffffff", "#111111", key=lambda c: contrast(panel, c))
+    mix = lambda share: "#" + "".join(f"{round(int(ink[i:i + 2], 16) * (1 - share) + int(panel[i:i + 2], 16) * share):02x}" for i in (1, 3, 5))
+    return panel, ink, next((c for share in (0.35, 0.2, 0.1) if contrast(panel, c := mix(share)) >= 4.5), ink)
 
 
 def appearance(settings):
@@ -34,8 +51,13 @@ def appearance(settings):
                 theme = "light" if winreg.QueryValueEx(key, "AppsUseLightTheme")[0] else "dark"
         except OSError:
             theme = "dark"
-    color = settings["bubble_color"]
-    return (SIZES[settings["bubble_size"]], *THEMES[theme], COLORS[color][theme == "light"] if color in COLORS else color)
+    own, color = theme.startswith("#"), settings["bubble_color"]
+    looks = words_on(theme) if own else THEMES[theme]
+    if color in COLORS:
+        color = COLORS[color][contrast(looks[0], "#111111") > contrast(looks[0], "#ffffff")]
+    if own and contrast(looks[0], color) < 3:
+        color = looks[1]  # it would disappear into the background
+    return (SIZES[settings["bubble_size"]], *looks, color)
 
 
 def levels(clip):
@@ -111,7 +133,7 @@ class Bubble:
                 if Bubble.last and Bubble.last.poll() is None:
                     Bubble.last.kill()  # still fading from the message before
                 self.process = Bubble.last = subprocess.Popen(
-                    [str(Path(sys.executable).with_name("pythonw.exe")), "-m", "shoulder_tap", "_bubble", self.where, *map(str, appearance(self.look))],
+                    [str(Path(sys.executable).with_name("pythonw.exe")), "-m", "shoulder_tap", "_bubble", self.where, *map(str, appearance(self.look)), self.look["bubble_motion"]],
                     stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError:
             logging.getLogger("shoulder_tap").exception("could not show the bubble")
@@ -138,7 +160,7 @@ class Bubble:
             pass
 
 
-def main(where, scale, PANEL, INK, DIM, ACCENT):
+def main(where, scale, PANEL, INK, DIM, ACCENT, motion="bars"):
     """The window itself. Reads what to show from stdin."""
     import queue, threading
     import tkinter as tk
@@ -175,7 +197,8 @@ def main(where, scale, PANEL, INK, DIM, ACCENT):
     area = wintypes.RECT()
     user32.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0)  # the main screen without the taskbar
     area = (area.left, area.top, area.right, area.bottom)
-    bars, now = [], {"levels": [], "since": 0.0, "from": None, "ends": None, "spot": (0, 0), "shown": {}, "live": None, "pid": 0, "away": False, "check": 0.0}
+    left = px(22 if motion == "none" else 82)  # where the words start
+    moving, now = [], {"levels": [], "since": 0.0, "from": None, "ends": None, "spot": (0, 0), "shown": {}, "live": None, "pid": 0, "away": False, "check": 0.0}
     reply = [None]
     began = time.monotonic()
 
@@ -185,11 +208,18 @@ def main(where, scale, PANEL, INK, DIM, ACCENT):
             return
         now["shown"] = note
         canvas.delete("all")
-        bars[:] = [canvas.create_line(0, 0, 0, 0, fill=ACCENT, width=px(4), capstyle="round") for _ in range(7)]
-        canvas.create_text(px(82), px(15), text=note["title"], font=small, fill=DIM, anchor="nw")
-        words = canvas.create_text(px(82), px(35), text=note["text"], font=normal, fill=INK, anchor="nw", width=px(328))
+        if motion == "bars":
+            moving[:] = [canvas.create_line(0, 0, 0, 0, fill=ACCENT, width=px(4), capstyle="round") for _ in range(7)]
+        elif motion == "wave":
+            moving[:] = [canvas.create_line(0, 0, 0, 0, fill=ACCENT, width=px(3), capstyle="round", smooth=True)]
+        elif motion == "dots":
+            moving[:] = [canvas.create_oval(0, 0, 0, 0, fill=ACCENT, width=0) for _ in range(3)]
+        elif motion == "ring":
+            moving[:] = [canvas.create_oval(0, 0, 0, 0, outline=ACCENT, width=px(2)), canvas.create_oval(0, 0, 0, 0, fill=ACCENT, width=0)]
+        canvas.create_text(left, px(15), text=note["title"], font=small, fill=DIM, anchor="nw")
+        words = canvas.create_text(left, px(35), text=note["text"], font=normal, fill=INK, anchor="nw", width=px(410) - left)
         if note.get("hint"):
-            words = canvas.create_text(px(82), canvas.bbox(words)[3] + px(6), text=note["hint"], font=small, fill=ACCENT, anchor="nw", width=px(328))
+            words = canvas.create_text(left, canvas.bbox(words)[3] + px(6), text=note["hint"], font=small, fill=ACCENT, anchor="nw", width=px(410) - left)
         for a, b in ((-1, 1), (1, -1)):  # the ×
             canvas.create_line(px(412) - px(4), px(18) + a * px(4), px(412) + px(4), px(18) + b * px(4), fill=DIM, width=max(1, px(1.5)), capstyle="round")
         height = max(px(76), canvas.bbox(words)[3] + px(16))
@@ -210,15 +240,36 @@ def main(where, scale, PANEL, INK, DIM, ACCENT):
         x, y = now["spot"]
         root.geometry(f"+{x}+{y + round((1 - eased) * px(14)) * (-1 if where.startswith('top') else 1)}")
         root.attributes("-alpha", 0.97 * eased * (1 - leaving))
-        frame = (at - now["since"]) / STEP
-        for i, bar in enumerate(bars):
-            k = int(frame) - abs(i - 3)  # spreads out from the middle
-            level = now["levels"][k] if 0 <= k < len(now["levels"]) else 0
-            if now["live"] is not None:
-                level = now["live"] * (1 - abs(i - 3) * 0.15)
-            half = px(2) + level * px(17) * (1 - abs(i - 3) * 0.13)
-            canvas.coords(bar, px(22 + i * 7), now["height"] / 2 - half, px(22 + i * 7), now["height"] / 2 + half)
+        move(at)
         return leaving < 1
+
+    def loud(at, late=0):
+        """How loud the voice was this many steps ago, from 0 to 1, gliding between levels."""
+        if now["live"] is not None:
+            return now["live"] * (1 - late * 0.15)
+        frame = max((at - now["since"]) / STEP - late, -1)
+        k, part = math.floor(frame), frame % 1
+        near = [now["levels"][n] if 0 <= n < len(now["levels"]) else 0 for n in (k, k + 1)]
+        return near[0] * (1 - part) + near[1] * part
+
+    def move(at):
+        """The part that moves with the voice. It lies still in silence."""
+        middle = now["height"] / 2
+        if motion == "bars":
+            for i, bar in enumerate(moving):  # spreads out from the middle
+                half = px(2) + loud(at, abs(i - 3)) * px(17) * (1 - abs(i - 3) * 0.13)
+                canvas.coords(bar, px(22 + i * 7), middle - half, px(22 + i * 7), middle + half)
+        elif motion == "wave":
+            high = (loud(at) + loud(at, 1) + loud(at, 2)) / 3 * px(17)
+            canvas.coords(moving[0], *[n for i in range(15) for n in (
+                px(20 + i * 3.3), middle + math.sin(i * 0.9 - at * 11) * high * math.sin(math.pi * i / 14))])
+        elif motion == "dots":
+            for i, dot in enumerate(moving):  # one after another
+                x, r = px(27 + i * 16), px(3.5) + loud(at, i * 2) * px(4)
+                canvas.coords(dot, x - r, middle - r, x + r, middle + r)
+        elif motion == "ring":
+            for item, r in zip(moving, (px(9) + loud(at, 3) * px(11), px(5) + loud(at) * px(5))):
+                canvas.coords(item, px(43) - r, middle - r, px(43) + r, middle + r)
 
     def close():
         """Put it away, and stop whatever it was doing."""

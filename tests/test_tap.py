@@ -724,12 +724,7 @@ def test_bubble_looks():
             cli.cmd_bubble(bad)
     assert store.load() == before
 
-    def contrast(a, b):
-        def light(c):
-            parts = [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
-            return sum(k * (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for k, v in zip((0.2126, 0.7152, 0.0722), parts))
-        x, y = sorted((light(a), light(b)), reverse=True)
-        return (x + 0.05) / (y + 0.05)
+    contrast = bubble.contrast
     for i, (panel, ink, dim) in enumerate(bubble.THEMES.values()):
         assert all(contrast(panel, c) >= 4.5 for c in (ink, dim, *(pair[i] for pair in bubble.COLORS.values())))  # easy to read
 
@@ -830,3 +825,20 @@ def test_links_in_the_docs_work():
                 continue
             path = (page.parent / target).resolve() if target else page
             assert path.exists() and (not anchor or anchor in anchors(path)), f"{page.name}: {target}#{anchor}"
+
+
+def test_bubble_background_and_animation():
+    cli.cmd_bubble(["background", "#14213D"])
+    cli.cmd_bubble(["wave", "small"])
+    s = store.load()
+    assert (s["bubble_theme"], s["bubble_motion"], s["bubble_size"]) == ("#14213d", "wave", "small")
+    assert bubble.appearance(s)[1:3] == ("#14213d", "#ffffff") and bubble.appearance(s)[4] == bubble.COLORS["coral"][0]
+    for bad in (["background"], ["background", "blue"], ["background", "#12"], ["spin"]):
+        with pytest.raises(store.UserError):
+            cli.cmd_bubble(bad)
+    for panel in ("#000000", "#ffffff", "#808080", "#767676", "#ff0000", "#00ff00", "#ffd700", "#e07a5f", "#4fb3a5"):
+        for color in (*bubble.COLORS, "#3366ff"):
+            _, background, ink, dim, accent = bubble.appearance(s | {"bubble_theme": panel, "bubble_color": color})
+            assert background == panel and min(bubble.contrast(panel, c) for c in (ink, dim)) >= 4.5 and bubble.contrast(panel, accent) >= 3
+    cli.cmd_bubble(["background", "light"])
+    assert bubble.appearance(store.load())[1:4] == bubble.THEMES["light"]

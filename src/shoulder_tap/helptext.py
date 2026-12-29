@@ -42,7 +42,7 @@ PAGES = {
                "tap again always gives you the whole message. A /recap you type is always read in full."),
     "bubble": ("Shows what it's saying in a small window. Off unless you turn it on.",
                [("bubble", "See the choices, and what's set"), ("bubble on", ""), ("bubble top-right", "Or bottom-left, top-left, top, bottom"), ("bubble large", "Or small, normal"), ("bubble light", "Or dark, or auto to match Windows"),
-                ("bubble color teal", 'Or your own, like "#3366ff"'), ("bubble top large light", "Several at once"), ("bubble catchup off", "Don't show what you missed during full screen"), ("bubble off", "")],
+                ("bubble color teal", 'Or your own, like "#3366ff"'), ("bubble background \"#14213d\"", "Your own background. The words stay readable"), ("bubble wave", "What moves with the voice: bars, wave, dots, ring or none"), ("bubble top large light wave", "Several at once"), ("bubble catchup off", "Don't show what you missed during full screen"), ("bubble off", "")],
                "Click the × to close it, which also stops it talking. Click anywhere else on it to go to Claude's window. It never takes your typing, and stays hidden while anything is full screen. You still hear it then, and the bubble shows what was said once you're back. If you share your screen, others can see it."),
     "talk": ("Hold a key to reply to Claude by voice, from any window. Off unless you turn it on.",
              [("talk on", "Explains it, then asks"), ("talk off", ""), ("talk key", "Press the key you'd like"), ("talk key rightctrl", "Or name it. Also mouse4, f9, rightctrl+rightalt")],

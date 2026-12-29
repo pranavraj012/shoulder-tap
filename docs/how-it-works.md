@@ -41,6 +41,7 @@ uv run tap setup        # your copy, not the installed one
 uv run pytest           # quick, and silent
 uv run docs/commands.py # after changing a help page
 uv run docs/screenshots.py
+uv run --with pillow docs/bubbles.py  # shows five bubbles for a few seconds
 ```
 
 Your copy shares its settings with an installed `tap`. To keep them apart, set `SHOULDER_TAP_HOME` to another folder first.

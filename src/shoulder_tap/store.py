@@ -42,8 +42,9 @@ DEFAULTS = {
     "bubble": False,  # show the words in a small window
     "bubble_at": "bottom-right",
     "bubble_size": "normal",
-    "bubble_theme": "dark",  # or "light", or "auto" to match Windows
+    "bubble_theme": "dark",  # or "light", "auto" to match Windows, or a background like "#14213d"
     "bubble_color": "coral",  # a name from bubble.py, or something like "#3366ff"
+    "bubble_motion": "bars",  # what moves with the voice: see MOTIONS in bubble.py
     "bubble_catch_up": True,  # after full screen, show what was said meanwhile
     "talk": False,  # hold a key to reply, using Claude Code's own dictation
     "talk_key": "rightctrl+rightalt",

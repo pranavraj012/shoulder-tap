@@ -428,19 +428,24 @@ def cmd_bubble(args):
         if words[1] == "on" and not settings["bubble"]:
             ui.console.print("  [dim]The bubble itself is off. Turn it on with:[/] tap bubble on")
         return
-    if words[0] in ("color", "colour") and len(words) == 2:
-        if words[1] not in bubble.COLORS and not re.fullmatch(r"#[0-9a-f]{6}", words[1]):
+    own = len(words) == 2 and re.fullmatch(r"#[0-9a-f]{6}", words[1])
+    if words[0] == "background" and len(words) == 2:
+        if not own and words[1] not in (*bubble.THEMES, "auto"):
+            raise UserError('Give a color like: tap bubble background "#14213d", or choose dark, light or auto')
+        change["bubble_theme"] = words[1]
+    elif words[0] in ("color", "colour") and len(words) == 2:
+        if words[1] not in bubble.COLORS and not own:
             raise UserError(f"Choose from {', '.join(bubble.COLORS)}, or give your own like: tap bubble color \"#3366ff\"")
         change["bubble_color"] = words[1]
     else:
         for word in words:  # several at once is fine: tap bubble top-right large light
-            setting = next((k for k, options in (("bubble_at", bubble.PLACES), ("bubble_size", bubble.SIZES), ("bubble_theme", (*bubble.THEMES, "auto"))) if word in options), None)
+            setting = next((k for k, options in (("bubble_at", bubble.PLACES), ("bubble_size", bubble.SIZES), ("bubble_theme", (*bubble.THEMES, "auto")), ("bubble_motion", bubble.MOTIONS)) if word in options), None)
             if not setting and word != "on":
                 raise UserError(f'The bubble doesn\'t know "{word}". Run tap bubble to see the choices')
             if setting:
                 change[setting] = word
     settings = save(bubble=True, **change)
-    ui.ok("The bubble is on: " + ", ".join(settings[k].replace("-", " ") for k in ("bubble_at", "bubble_size", "bubble_theme", "bubble_color")))
+    ui.ok("The bubble is on: " + ", ".join(settings[k].replace("-", " ") for k in ("bubble_at", "bubble_size", "bubble_theme", "bubble_color")) + ("" if settings["bubble_motion"] == "none" else f", {settings['bubble_motion']}"))
     if bubble.full_screen():
         ui.console.print("  [dim]Something is full screen, so the bubble is staying away for now[/]")
     voice, folder = voices_of(settings, os.getcwd())[0], os.getcwd()
