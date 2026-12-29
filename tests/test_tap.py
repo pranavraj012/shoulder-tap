@@ -446,3 +446,20 @@ def test_messages_sent_in_the_same_instant_all_arrive(monkeypatch):
         cli.deliver(f"message {n}")
     notes = events.collect()
     assert [n["message"] for n in notes] == [f"message {n}" for n in range(12)] and len({n["key"] for n in notes}) == 12
+
+
+def test_name_only_toggle(sandbox):
+    with pytest.raises(store.UserError):
+        cli.cmd_name(["only"])  # no name yet
+    cli.cmd_callme(["boss", "chief"])
+    cli.cmd_name(["Siobhan"])
+    cli.cmd_name(["only"])
+    assert store.names_of(store.load()) == ["Siobhan"] and {speech.address(store.load()) for _ in range(9)} == {"Siobhan"}
+    cli.cmd_name(["mix"])
+    assert store.names_of(store.load()) == ["boss", "chief", "Siobhan"]
+    cli.cmd_name(["only"])
+    cli.cmd_callme(["sir"])  # asking for a title turns titles back on
+    assert store.names_of(store.load()) == ["sir", "Siobhan"]
+    cli.cmd_name(["only"])
+    cli.cmd_name(["off"])
+    assert store.names_of(store.load()) == ["sir"]

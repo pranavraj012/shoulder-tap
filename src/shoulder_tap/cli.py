@@ -2,7 +2,7 @@
 import os, random, shutil, subprocess, sys, time, uuid
 
 from . import events, hooks, manners, speech, styles, ui, watcher
-from .store import CLAUDE, DATA, DEFAULTS, LOG, UserError, for_folder, load, save, voices_of
+from .store import CLAUDE, DATA, DEFAULTS, LOG, UserError, for_folder, load, names_of, save, voices_of
 from .voices import VOICES, find, name_of
 
 
@@ -115,8 +115,8 @@ def cmd_speed(args):
 def cmd_callme(args):
     if not args:
         raise UserError('Say what it should call you: tap callme boss\nSeveral take turns: tap callme boss chief "big cheese"')
-    settings = save(call_me=args)
-    ui.ok("It will call you: " + ", ".join(args))
+    settings = save(call_me=args, name_only=False)
+    ui.ok("It will call you: " + ", ".join(names_of(settings)))
     if not any("{you}" in g for g in settings["greetings"]):
         ui.console.print("  [dim]None of your greetings contain {you}, so you won't hear this yet.[/]")
     for name in args:
@@ -129,9 +129,16 @@ def cmd_name(args):
         if settings["name"]:
             sound = settings["pronounce"].get(settings["name"])
             ui.console.print(f"  {settings['name']}" + (f"  [dim]sounds like[/]  {sound}" if sound else ""))
-        raise UserError("Give your name: tap name Siobhan\nAnd how it sounds, if it needs help: tap name Siobhan shi-VAWN\nTo stop using it: tap name off")
+        raise UserError("Give your name: tap name Siobhan\nAnd how it sounds, if it needs help: tap name Siobhan shi-VAWN\nOnly your name, no titles: tap name only\nBoth, taking turns: tap name mix\nTo stop using it: tap name off")
+    if args in (["only"], ["mix"]):
+        if not settings["name"]:
+            raise UserError("Tell it your name first: tap name Siobhan")
+        settings = save(name_only=args == ["only"])
+        ui.ok("It will call you: " + ", ".join(names_of(settings)))
+        speech.speak(speech.fill("Welcome back, {you}.", settings), settings=settings)
+        return
     if args == ["off"]:
-        save(name="")
+        save(name="", name_only=False)
         ui.ok("It won't use your name")
         return
     name, sound = args[0].strip(), "-".join(args[1:]).strip()
@@ -145,7 +152,7 @@ def cmd_name(args):
     else:
         speech.speak(f"Welcome back, {name}. This is for {name}.", settings=settings | {"pronounce": pronounce})
     save(name=name, pronounce=pronounce)
-    others = settings["call_me"]
+    others = [] if settings["name_only"] else settings["call_me"]
     ui.ok(f"It will call you {name}" + (f", taking turns with {', '.join(o for o in others if o != name)}" if set(others) - {name} else ""))
     if not interactive():
         ui.console.print("  [dim]Not quite right? Add how it sounds, with capitals where the stress goes. Siobhan, for example, would be:[/] tap name Siobhan shi-VAWN")

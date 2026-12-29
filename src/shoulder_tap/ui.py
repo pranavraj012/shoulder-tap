@@ -10,7 +10,7 @@ from rich.text import Text
 
 from . import manners, styles
 from .helptext import PAGES
-from .store import voices_of
+from .store import names_of, voices_of
 from .voices import VOICES, name_of
 
 ACCENT = "#e07a5f"
@@ -57,6 +57,7 @@ COMMANDS = [
     ("Make it yours", [
         ("callme boss chief", "What it calls you; several take turns"),
         ("name Siobhan shi-VAWN", "Your name, and how it sounds"),
+        ("name only", "Just your name. tap name mix adds titles"),
         ("pronounce nginx engine-x", "Fix how it says a word"),
         ('project "My App"', "What to call the folder you're in"),
         ("greetings", "List them, numbered"),
@@ -128,7 +129,7 @@ def status(settings, on, hooks):
     if settings["detail"] != "full":
         t.add_row("Detail", {"short": "one line", "chime": "just a chime"}[settings["detail"]])
     t.add_row("Speed", f"{settings['speed']:g}×")
-    t.add_row("Calls you", Text(", ".join(dict.fromkeys(settings["call_me"] + [settings["name"]] * bool(settings["name"])))))
+    t.add_row("Calls you", Text(", ".join(names_of(settings))))
     t.add_row("Greetings", str(len(settings["greetings"])))
     if settings["hotkey"]:
         t.add_row("Stop it talking", settings["hotkey"])

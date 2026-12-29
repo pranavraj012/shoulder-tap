@@ -53,7 +53,7 @@ PAGES = {
                [("callme chief", ""), ("callme boss chief sir", ""), ('callme "big cheese"', "Use quotes for more than one word")],
                "To use your name as well, see tap name --help."),
     "name": ("Adds your name to the turns, and learns how to say it.",
-             [("name Siobhan", "Hear it first"), ("name Siobhan shi-VAWN", "Say how it sounds"), ("name off", "Stop using it")],
+             [("name Siobhan", "Hear it first"), ("name Siobhan shi-VAWN", "Say how it sounds"), ("name only", "Just your name, no titles"), ("name mix", "Your name and titles, taking turns"), ("name off", "Stop using it")],
              "Split the sound into syllables, with the stressed one in capitals. IPA works too: /ʃɪˈvɔːn/"),
     "pronounce": ("Fixes how it says any word.",
                   [("pronounce nginx engine-x", ""), ("pronounce", "See your fixes"), ("pronounce remove nginx", "")],

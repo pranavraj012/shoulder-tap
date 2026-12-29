@@ -1,7 +1,7 @@
 """Wording, speech and playback."""
 import functools, hashlib, importlib.util, io, logging, os, queue, random, re, threading, time, urllib.request, wave
 
-from .store import DATA, MODELS, UserError, for_folder, load, voices_of
+from .store import DATA, MODELS, UserError, for_folder, load, names_of, voices_of
 from .voices import POCKET
 
 _URL = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
@@ -57,7 +57,7 @@ _last_you = None
 def address(settings):
     """What to call you this time: never the same twice in a row if there's a choice."""
     global _last_you
-    options = settings["call_me"] + [settings["name"]] * bool(settings["name"]) or ["boss"]
+    options = names_of(settings)
     _last_you = random.choice([o for o in options if o != _last_you] or options)
     return _last_you
 
@@ -252,9 +252,8 @@ def _clip_key(text, voice, settings):
 
 def common_lines(kinds, folders, settings):
     """The (sentence, voice) pairs that could be needed at any moment."""
-    names = settings["call_me"] + [settings["name"]] * bool(settings["name"]) or ["boss"]
     return [(fill(settings["lines"][k], settings, project_name(f), you), v)
-            for f in folders for k in kinds for you in names for v in voices_of(settings, f)]
+            for f in folders for k in kinds for you in names_of(settings) for v in voices_of(settings, f)]
 
 
 def prepare_one(lines, settings):

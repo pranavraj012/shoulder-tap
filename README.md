@@ -163,6 +163,7 @@ A style sets the voice, speed and wording. You start with the secretary. `tap st
 | Faster speech | `tap speed 1.2` |
 | To be called something else | `tap callme boss chief sir` (they take turns) |
 | It to use your name | `tap name Siobhan` |
+| Only your name, or titles too | `tap name only`, `tap name mix` |
 | Your name said properly | `tap name Siobhan shi-VAWN` |
 | A project called something else | `tap project "Pizza Tracker"`, in its folder |
 | Another word said properly | `tap pronounce nginx engine-x` |

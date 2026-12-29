@@ -20,6 +20,7 @@ DEFAULTS = {
     "wait": False,  # hold recaps until you are back at the PC
     "call_me": ["boss"],  # several take turns
     "name": "",  # joins the turns when set
+    "name_only": False,  # leave the titles out
     "greetings": [
         "Excuse me, {you}. An update on {project}.",
         "Welcome back, {you}. Here's where we are with {project}.",
@@ -69,6 +70,12 @@ def for_folder(mapping, folder):
         if folder in mapping:
             return mapping[folder]
         folder = os.path.dirname(folder)
+
+
+def names_of(settings):
+    """Everything it may call you right now."""
+    name = [settings["name"]] if settings["name"] else []
+    return name if name and settings["name_only"] else list(dict.fromkeys(settings["call_me"] + name)) or ["boss"]
 
 
 def voices_of(settings, folder=""):

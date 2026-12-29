@@ -15,7 +15,7 @@ def rows(s):
         ("Voice", " and ".join(map(name_of, voices_of(s))), voice),
         ("Speed", f"{s['speed']:g}×", speed),
         ("Calls you", ", ".join(s["call_me"]) or "nothing", titles),
-        ("Your name", s["name"] or "not used", name),
+        ("Your name", (s["name"] + (", and nothing else" if s["name_only"] else "")) or "not used", name),
         None,
         ("Tells you about", ", ".join(about) or "nothing", taps),
         ("How much it says", s["detail"], detail),
@@ -59,7 +59,11 @@ def titles(s):
 
 
 def name(s):
-    cli.cmd_name([typed("Your name, or off:", "Siobhan")])
+    if s["name"]:
+        answer = pick("Your name:", [(f"Only {s['name']}", "only"), ("Take turns with the titles", "mix"), ("Change it", "change"), ("Don't use it", "off")])
+        if answer != "change":
+            return cli.cmd_name([answer])
+    cli.cmd_name([typed("Your name:", "Siobhan")])
 
 
 def taps(s):
