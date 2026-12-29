@@ -176,6 +176,15 @@ It is not watching you. Exactly what it looks at:
 
 Nothing is sent anywhere. It only goes online to download the voices, and when you run `tap update`. Its log has times, voice names and errors, not what it said.
 
+## Is it safe to install?
+
+- **Everything runs on your PC.** There's no account, no tracking and no server.
+- **It doesn't need administrator rights,** and it doesn't touch Windows settings.
+- **All the code is here to read,** and every change is [tested on a fresh Windows machine](https://github.com/pranavraj012/shoulder-tap/actions).
+- **To remove it,** see the end of this page. It takes its hooks and voices with it.
+
+You shouldn't see a security warning. The exception is a PC with **Smart App Control** on, which blocks any small app that hasn't paid for a signature. If that happens, leave Smart App Control on: this tool isn't worth turning it off for.
+
 ## If it's silent
 
 Run `tap doctor`. It checks each part and plays a test sound.

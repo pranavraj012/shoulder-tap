@@ -1,6 +1,6 @@
 [project]
 name = "shoulder-tap"
-version = "1.1.0"
+version = "1.1.1"
 description = "Tells you, out loud, when Claude Code needs you or finishes, with a local voice"
 readme = "README.md"
 license = "MIT"

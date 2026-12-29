@@ -42,5 +42,5 @@ def start(source=ZIP):
     if not uv:
         raise UserError("Updating needs uv, which isn't on your PATH")
     was_on = watcher.stop()
-    subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script(uv, source, was_on, os.getpid())],
+    subprocess.Popen(["powershell", "-NoProfile", "-Command", script(uv, source, was_on, os.getpid())],
                      creationflags=subprocess.CREATE_NEW_CONSOLE)
