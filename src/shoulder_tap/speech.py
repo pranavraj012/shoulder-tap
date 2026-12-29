@@ -30,10 +30,10 @@ def download(progress=lambda done: None):
                     sha.update(chunk)
                     progress(len(chunk))
         except OSError as e:
-            raise UserError(f"The download failed ({e}). Check your connection and run: voice setup")
+            raise UserError(f"The download failed ({e}). Check your connection and run: tap setup")
         if sha.hexdigest() != digest:
             part.unlink()
-            raise UserError("The download was incomplete or altered. Run again: voice setup")
+            raise UserError("The download was incomplete or altered. Run again: tap setup")
         part.replace(target)
 
 
@@ -74,7 +74,7 @@ def script_for(recap, cwd):
 @functools.cache
 def _kokoro():
     if not ready():
-        raise UserError("The voices aren't downloaded yet. Run this in a terminal: voice setup")
+        raise UserError("The voices aren't downloaded yet. Run this in a terminal: tap setup")
     from kokoro_onnx import Kokoro
     return Kokoro(str(MODELS / "kokoro-v1.0.onnx"), str(MODELS / "voices-v1.0.bin"))
 
@@ -145,6 +145,6 @@ def speak(text, voice=None, settings=None):
         if isinstance(clip, Exception):
             raise clip
         if first:
-            logging.getLogger("voice_recaps").info("first sound after %.1fs", time.monotonic() - began)
+            logging.getLogger("shoulder_tap").info("first sound after %.1fs", time.monotonic() - began)
             first = False
         play(clip)

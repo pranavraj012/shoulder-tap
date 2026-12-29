@@ -73,7 +73,7 @@ def choose_voice(settings, message, skip=()):
 def run():
     settings = load()
     ui.panel("Claude Code writes a short recap when you step away.\nThis reads it to you, so you don't have to go back and look.\n\n"
-             "[dim]About two minutes. Press Ctrl+C to leave at any time.[/]", "voice setup")
+             "[dim]About two minutes. Press Ctrl+C to leave at any time.[/]", "tap setup")
     try:
         download()
         settings["call_me"], settings["pronounce"] = choose_name(settings, voices_of(settings)[0])
@@ -88,7 +88,7 @@ def run():
         auto = ask("confirm", "Start automatically whenever you open Claude Code?", default=False)
         now = ask("confirm", "Turn it on now?", default=True)
     except Cancelled:
-        raise UserError("Setup stopped. Your settings are unchanged. Continue any time with: voice setup")
+        raise UserError("Setup stopped. Your settings are unchanged. Continue any time with: tap setup")
     save(**settings)
     if auto != autostart.enabled():
         autostart.set_enabled(auto)
@@ -97,12 +97,12 @@ def run():
     ui.console.print()
     ui.ok("All set. Your settings are saved.")
     ui.panel(
-        ("It's on." if now else "Turn it on in Claude Code with:  [bold]! voice start[/]") + "\n\n"
+        ("It's on." if now else "Turn it on in Claude Code with:  [bold]! tap start[/]") + "\n\n"
         "[bold]Try it now:[/] in Claude Code, type [bold]/recap[/]\n"
         "[bold]After that:[/] leave Claude Code for 3 minutes and it speaks up by itself.\n\n"
         "Inside Claude Code, put [bold]![/] in front of any command:\n"
-        "  [bold]! voice puck[/]        [dim]switch voice[/]\n"
-        "  [bold]! voice speed 1.2[/]   [dim]talk faster[/]\n"
-        "  [bold]! voice stop[/]        [dim]be quiet[/]\n"
-        "  [bold]! voice help[/]        [dim]everything else[/]", "How to use it")
+        "  [bold]! tap puck[/]        [dim]switch voice[/]\n"
+        "  [bold]! tap speed 1.2[/]   [dim]talk faster[/]\n"
+        "  [bold]! tap stop[/]        [dim]be quiet[/]\n"
+        "  [bold]! tap help[/]        [dim]everything else[/]", "How to use it")
     speech.speak(speech.fill("All set, {you}. I'll keep you posted.", settings), voices[0], settings)

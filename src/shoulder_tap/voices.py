@@ -32,4 +32,4 @@ def find(name):
     for voice in VOICES:
         if key in (voice, voice.split("_")[-1]):
             return voice
-    raise UserError(f'There is no voice or command called "{name}". Try: voice list, or voice help')
+    raise UserError(f'There is no voice or command called "{name}". Try: tap list, or tap help')

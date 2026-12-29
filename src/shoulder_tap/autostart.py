@@ -20,7 +20,7 @@ def _read():
 
 
 def _ours(hook):
-    return "voice_recaps" in hook.get("args", [])
+    return "shoulder_tap" in hook.get("args", [])
 
 
 def enabled():
@@ -39,7 +39,7 @@ def set_enabled(on):
     if on:
         python = Path(sys.executable).with_name("python.exe").as_posix()
         groups.append({"hooks": [{"type": "command", "command": python,
-                                  "args": ["-m", "voice_recaps", "start", "--quiet"], "timeout": 15}]})
+                                  "args": ["-m", "shoulder_tap", "start", "--quiet"], "timeout": 15}]})
     hooks["SessionStart"] = groups
     if not groups:
         del hooks["SessionStart"]
@@ -49,6 +49,6 @@ def set_enabled(on):
     SETTINGS.parent.mkdir(parents=True, exist_ok=True)
     if SETTINGS.exists():
         shutil.copy(SETTINGS, DATA / "claude-settings.backup.json")
-    part = SETTINGS.with_name("settings.json.voice-part")
+    part = SETTINGS.with_name("settings.json.tap-part")
     part.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     part.replace(SETTINGS)

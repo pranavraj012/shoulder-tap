@@ -1,4 +1,4 @@
-"""The `voice` command."""
+"""The `tap` command."""
 import shutil, sys
 
 from . import autostart, speech, ui, watcher
@@ -12,7 +12,7 @@ def interactive():
 
 def cmd_status(args):
     if not CONFIG.exists() or not speech.ready():
-        ui.panel("Not set up yet. Open a normal terminal and run:\n\n  [bold]voice setup[/]", "voice")
+        ui.panel("Not set up yet. Open a normal terminal and run:\n\n  [bold]tap setup[/]", "tap")
         return
     ui.status(load(), watcher.running(), autostart.enabled())
 
@@ -21,10 +21,10 @@ def cmd_setup(args):
     if "--defaults" in args:
         speech.download()
         save()
-        ui.ok("Set up with the default settings. Turn it on with: voice start")
+        ui.ok("Set up with the default settings. Turn it on with: tap start")
     elif not interactive():
-        raise UserError("Setup asks questions, so it needs a normal terminal. Open one and run: voice setup\n"
-                        "To skip the questions: voice setup --defaults")
+        raise UserError("Setup asks questions, so it needs a normal terminal. Open one and run: tap setup\n"
+                        "To skip the questions: tap setup --defaults")
     else:
         from . import wizard
         wizard.run()
@@ -35,10 +35,10 @@ def cmd_start(args):
     if not speech.ready():
         if quiet:
             return
-        raise UserError("Not set up yet. Open a normal terminal and run: voice setup")
+        raise UserError("Not set up yet. Open a normal terminal and run: tap setup")
     fresh = watcher.start()
     if not quiet:
-        ui.ok("Recaps are on until you run voice stop or close Claude Code" if fresh else "Recaps are already on")
+        ui.ok("Recaps are on until you run tap stop or close Claude Code" if fresh else "Recaps are already on")
 
 
 def cmd_stop(args):
@@ -91,7 +91,7 @@ def cmd_speed(args):
 
 def cmd_callme(args):
     if not args:
-        raise UserError('Say what it should call you: voice callme boss\nSeveral take turns: voice callme boss chief "big cheese"')
+        raise UserError('Say what it should call you: tap callme boss\nSeveral take turns: tap callme boss chief "big cheese"')
     settings = save(call_me=args)
     ui.ok("It will call you: " + ", ".join(args))
     if not any("{you}" in g for g in settings["greetings"]):
@@ -112,12 +112,12 @@ def cmd_pronounce(args):
         ui.ok(f"{args[0]} will sound like {args[1]}")
         speech.speak(f"{args[0]}. It's about {args[0]}.", settings=settings)
     elif args:
-        raise UserError("Give the word, then how it sounds: voice pronounce Nguyen Win\nUndo it: voice pronounce remove Nguyen")
+        raise UserError("Give the word, then how it sounds: tap pronounce Nguyen Win\nUndo it: tap pronounce remove Nguyen")
     else:
         for word, sound in words.items():
             ui.console.print(f"  {word}  [dim]sounds like[/]  {sound}")
         if not words:
-            ui.console.print("  Nothing yet. Example: voice pronounce Nguyen Win")
+            ui.console.print("  Nothing yet. Example: tap pronounce Nguyen Win")
 
 
 def cmd_greetings(args):
@@ -146,26 +146,26 @@ def cmd_greetings(args):
             ui.console.print(f"[dim]{n:>3}[/]  ", end="")
             ui.console.print(g, markup=False)
     else:
-        raise UserError('Try: voice greetings\n     voice greetings add "Hey {you}, news on {project}."\n'
-                        "     voice greetings test 3\n     voice greetings remove 3\n     voice greetings reset")
+        raise UserError('Try: tap greetings\n     tap greetings add "Hey {you}, news on {project}."\n'
+                        "     tap greetings test 3\n     tap greetings remove 3\n     tap greetings reset")
 
 
 def cmd_say(args):
     if not args:
-        raise UserError('Give it something to say: voice say "Hello"')
+        raise UserError('Give it something to say: tap say "Hello"')
     speech.speak(speech.clean(" ".join(args)))
 
 
 def cmd_autostart(args):
     if args not in (["on"], ["off"]):
-        raise UserError(f"Autostart is {'on' if autostart.enabled() else 'off'}. Change it with: voice autostart on, or off")
+        raise UserError(f"Autostart is {'on' if autostart.enabled() else 'off'}. Change it with: tap autostart on, or off")
     autostart.set_enabled(args == ["on"])
-    ui.ok("It will start whenever you open Claude Code" if args == ["on"] else "It will only start when you run voice start")
+    ui.ok("It will start whenever you open Claude Code" if args == ["on"] else "It will only start when you run tap start")
 
 
 def cmd_wait(args):
     if args not in (["on"], ["off"]):
-        raise UserError(f"Waiting is {'on' if load()['wait'] else 'off'}. Change it with: voice wait on, or off")
+        raise UserError(f"Waiting is {'on' if load()['wait'] else 'off'}. Change it with: tap wait on, or off")
     save(wait=args == ["on"])
     ui.ok("If you've left the PC, recaps wait until you touch the mouse or keyboard" if args == ["on"] else "Recaps are read right away, even if you've left the PC")
 
@@ -174,9 +174,9 @@ def cmd_doctor(args):
     def check(good, label, fix=""):
         ui.console.print(f"  [green]✓[/] {label}" if good else f"  [red]✗[/] {label}\n    [dim]{fix}[/]")
 
-    check(speech.ready(), "Voices downloaded", "Run: voice setup")
+    check(speech.ready(), "Voices downloaded", "Run: tap setup")
     check((CLAUDE / "projects").is_dir(), "Claude Code sessions found", f"Nothing in {CLAUDE / 'projects'} yet. Use Claude Code once.")
-    check(watcher.running(), "Recaps are on", "Run: voice start")
+    check(watcher.running(), "Recaps are on", "Run: tap start")
     log = LOG.read_text(encoding="utf-8", errors="replace").splitlines() if LOG.exists() else []
     spoken = [l for l in log if " speaking as " in l]
     errors = [l for l in log if " ERROR " in l]
@@ -192,14 +192,14 @@ def cmd_doctor(args):
 def cmd_uninstall(args):
     if "--yes" not in args:
         if not interactive():
-            raise UserError("This deletes your settings and the downloaded voices. To confirm: voice uninstall --yes")
+            raise UserError("This deletes your settings and the downloaded voices. To confirm: tap uninstall --yes")
         if input("Delete your settings and the downloaded voices? [y/N] ").strip().lower() not in ("y", "yes"):
             return
     watcher.stop()
     if autostart.enabled():
         autostart.set_enabled(False)
     shutil.rmtree(DATA, ignore_errors=True)
-    ui.ok("Removed. To remove the command itself: uv tool uninstall voice-recaps")
+    ui.ok("Removed. To remove the command itself: uv tool uninstall shoulder-tap")
 
 
 def cmd_help(args):

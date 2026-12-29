@@ -3,7 +3,7 @@ from pathlib import Path
 
 from rich.console import Console
 
-from voice_recaps import store, ui
+from shoulder_tap import store, ui
 
 HERE = Path(__file__).parent
 SHOTS = {

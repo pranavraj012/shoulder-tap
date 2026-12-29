@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from voice_recaps import autostart, cli, speech, store, voices, watcher
+from shoulder_tap import autostart, cli, speech, store, voices, watcher
 
 
 @pytest.fixture(autouse=True)
@@ -114,7 +114,7 @@ def test_autostart_leaves_other_settings_alone():
 
 
 def test_wizard(sandbox, monkeypatch):
-    from voice_recaps import wizard
+    from shoulder_tap import wizard
     answers = iter(["my name", "Nguyen", False, "Win", True, "af_bella", False, "am_puck", True, True, "bf_emma", True, 1.15, True, False, False])
     monkeypatch.setattr(wizard, "ask", lambda *a, **k: next(answers))
     monkeypatch.setattr(speech, "ready", lambda: True)

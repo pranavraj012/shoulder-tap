@@ -16,7 +16,7 @@ LOCK, PID = DATA / "watcher.lock", DATA / "watcher.pid"
 MARKS = (b'"away_summary"', b'"command":"recap"')
 POLL_SECONDS = 0.5
 AWAY_SECONDS = 120  # no mouse or keyboard for this long means you have left the PC
-log = logging.getLogger("voice_recaps")
+log = logging.getLogger("shoulder_tap")
 
 
 class Tail:
@@ -198,7 +198,7 @@ def start():
     """Start the watcher in the background. False if it was already on."""
     if running():
         return False
-    args = [str(Path(sys.executable).with_name("pythonw.exe")), "-m", "voice_recaps", "watch"]
+    args = [str(Path(sys.executable).with_name("pythonw.exe")), "-m", "shoulder_tap", "watch"]
     quiet = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=DATA)
     flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
     try:
@@ -219,7 +219,7 @@ def stop():
         return False
     try:
         p = psutil.Process(int(PID.read_text()))
-        if "voice_recaps" in p.cmdline():
+        if "shoulder_tap" in p.cmdline():
             p.terminate()
             p.wait(5)
     except (OSError, ValueError, psutil.Error):

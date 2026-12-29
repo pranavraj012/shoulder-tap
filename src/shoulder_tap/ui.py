@@ -56,7 +56,7 @@ def status(settings, on, auto):
     t = Table.grid(padding=(0, 3))
     t.add_column(style="dim")
     t.add_column()
-    t.add_row("Recaps", "[bold green]● on[/]" if on else "[dim]○ off[/]   turn on with [bold]voice start[/]")
+    t.add_row("Recaps", "[bold green]● on[/]" if on else "[dim]○ off[/]   turn on with [bold]tap start[/]")
     names = " and ".join(name_of(v) for v in voices) if len(voices) < 3 else ", ".join(map(name_of, voices))
     t.add_row("Voice", f"[bold]{names}[/]" + (", taking turns" if len(voices) > 1 else ""))
     t.add_row("Speed", f"{settings['speed']:g}×")
@@ -64,8 +64,8 @@ def status(settings, on, auto):
     t.add_row("Greetings", str(len(settings["greetings"])))
     t.add_row("If you're away", "waits until you're back" if settings["wait"] else "speaks anyway")
     t.add_row("Autostart", "on" if auto else "off")
-    panel(t, "voice")
-    console.print("  [dim]All commands:[/] voice help")
+    panel(t, "tap")
+    console.print("  [dim]All commands:[/] tap help")
 
 
 def commands():
@@ -77,9 +77,9 @@ def commands():
             t.add_row("", "")
         t.add_row(f"[bold {ACCENT}]{section}[/]", "")
         for command, about in rows:
-            t.add_row(Text(f"voice {command}".strip()), about)
-    panel(t, "voice help")
-    console.print("  [dim]Inside Claude Code, put ! in front:[/] ! voice start")
+            t.add_row(Text(f"tap {command}".strip()), about)
+    panel(t, "tap help")
+    console.print("  [dim]Inside Claude Code, put ! in front:[/] ! tap start")
 
 
 def voice_table(current):
@@ -94,4 +94,4 @@ def voice_table(current):
         mark = " ●" if v in current else ""
         t.add_row(f"[bold]{name}[/][green]{mark}[/]", accent, gender, grade or "[dim]optional extra[/]")
     console.print(t)
-    console.print("  [dim]Grades are from Kokoro's authors. Hear one:[/] voice preview emma")
+    console.print("  [dim]Grades are from Kokoro's authors. Hear one:[/] tap preview emma")

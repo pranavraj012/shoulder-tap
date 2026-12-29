@@ -1,5 +1,5 @@
 [project]
-name = "voice-recaps"
+name = "shoulder-tap"
 version = "1.0.0"
 description = "Reads Claude Code's session recaps aloud with a local voice"
 readme = "README.md"
@@ -22,7 +22,7 @@ pocket = [
 ]
 
 [project.scripts]
-voice = "voice_recaps.cli:main"
+tap = "shoulder_tap.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]
@@ -32,7 +32,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/voice_recaps"]
+packages = ["src/shoulder_tap"]
 
 [tool.hatch.build.targets.sdist]
 include = ["src", "tests", "README.md", "LICENSE"]

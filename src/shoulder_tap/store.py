@@ -2,7 +2,7 @@
 import json, os
 from pathlib import Path
 
-DATA = Path(os.environ.get("VOICE_RECAPS_HOME") or Path(os.environ.get("LOCALAPPDATA", Path.home())) / "voice-recaps")
+DATA = Path(os.environ.get("SHOULDER_TAP_HOME") or Path(os.environ.get("LOCALAPPDATA", Path.home())) / "shoulder-tap")
 CLAUDE = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 CONFIG, MODELS, LOG = DATA / "config.json", DATA / "models", DATA / "watcher.log"
 

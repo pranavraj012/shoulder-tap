@@ -1084,6 +1084,44 @@ wheels = [
 ]
 
 [[package]]
+name = "shoulder-tap"
+version = "1.0.0"
+source = { editable = "." }
+dependencies = [
+    { name = "kokoro-onnx" },
+    { name = "numpy" },
+    { name = "psutil" },
+    { name = "questionary" },
+    { name = "rich" },
+]
+
+[package.optional-dependencies]
+pocket = [
+    { name = "pocket-tts" },
+    { name = "tokenizers" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "kokoro-onnx", specifier = ">=0.7,<0.8" },
+    { name = "numpy", specifier = ">=2" },
+    { name = "pocket-tts", marker = "extra == 'pocket'", specifier = ">=4.0.1,<5" },
+    { name = "psutil", specifier = ">=7" },
+    { name = "questionary", specifier = ">=2.1" },
+    { name = "rich", specifier = ">=13.9" },
+    { name = "tokenizers", marker = "extra == 'pocket'", specifier = "<1" },
+]
+provides-extras = ["pocket"]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8" }]
+
+[[package]]
 name = "starlette"
 version = "1.11.2"
 source = { registry = "https://pypi.org/simple" }
@@ -1256,44 +1294,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/2c/8f/89bff6f7703a2663a
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0c/91/6f86d2781c752382f77f9b7f1dbbbaafd5172e9cc7b36a9804f99a0d9007/uvicorn-0.58.0-py3-none-any.whl", hash = "sha256:438461e63406d4d7688c70cfe5b83ac9bbb3dae0554e653fe4d154c64665603e", size = 89603, upload-time = "2026-12-16T10:15:26.102Z" },
 ]
-
-[[package]]
-name = "voice-recaps"
-version = "1.0.0"
-source = { editable = "." }
-dependencies = [
-    { name = "kokoro-onnx" },
-    { name = "numpy" },
-    { name = "psutil" },
-    { name = "questionary" },
-    { name = "rich" },
-]
-
-[package.optional-dependencies]
-pocket = [
-    { name = "pocket-tts" },
-    { name = "tokenizers" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "kokoro-onnx", specifier = ">=0.7,<0.8" },
-    { name = "numpy", specifier = ">=2" },
-    { name = "pocket-tts", marker = "extra == 'pocket'", specifier = ">=4.0.1,<5" },
-    { name = "psutil", specifier = ">=7" },
-    { name = "questionary", specifier = ">=2.1" },
-    { name = "rich", specifier = ">=13.9" },
-    { name = "tokenizers", marker = "extra == 'pocket'", specifier = "<1" },
-]
-provides-extras = ["pocket"]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=8" }]
 
 [[package]]
 name = "wcwidth"
