@@ -4,9 +4,9 @@
 
 > 🔊 "Welcome back, boss. Here's where we are with pizza tracker. The map is done, and the tests are passing. Next, try it on your phone."
 
-[<img src="docs/demo.png" width="720" alt="Watch the 27-second demo, with sound">](docs/demo.mp4)
+[<img src="docs/demo.png" width="720" alt="Watch the 38-second demo, with sound">](docs/demo.mp4)
 
-*Click to watch the demo (27 seconds, with sound).*
+*Click to watch the demo (38 seconds, with sound).*
 
 <img src="docs/status.svg" width="640" alt="The tap command showing it is on, with Heart and Puck taking turns">
 
@@ -160,7 +160,7 @@ A style sets the voice, speed and wording. You start with the secretary. `tap st
 | Your own sound (a `.wav`, up to 3 seconds) | `tap chime "C:\Sounds\ding.wav"` |
 | It quieter | `tap chime volume 60` |
 
-**See it too:** `tap bubble on` shows the words in a small window while it talks. It never takes a click or your typing, and stays hidden while anything is full screen. If you share your screen, others can see it.
+**See it too:** `tap bubble on` shows the words in a small window while it talks. Click the × to close it, or anywhere else on it to go to Claude's window. It never takes your typing, and stays hidden while anything is full screen. If you share your screen, others can see it.
 
 | You want | Run |
 |---|---|
@@ -178,6 +178,7 @@ Off unless you turn it on with `tap talk on`. After it speaks, **hold Right Ctrl
 > **While you hold the key, your microphone is on and your voice is sent to Anthropic to be turned into text.** It uses Claude Code's own dictation, the same as `/voice`. The microphone is off the rest of the time.
 
 - **You need** a claude.ai sign-in, and `/voice hold` turned on in Claude Code.
+- **Don't want to reply?** Click the ×, or just go back to Claude's window and it closes by itself.
 - **Changed your mind?** Press the key again within 2 seconds of letting go, and nothing is sent.
 - **Another key:** run `tap talk key` and press the one you'd like, such as a side mouse button.
 - **It's careful.** It works for 15 seconds after it speaks. It won't touch text you were typing or answer a question Claude is asking, and it's off while anything is full screen.
@@ -238,7 +239,7 @@ It is not watching you. Exactly what it looks at:
 
 | What | Why | Turn it off |
 |---|---|---|
-| Is Claude's window at the front? | To stay quiet if you're already looking. It's checked once, when Claude needs you or finishes. The answer is yes or no: it doesn't read which other app you're using, or any window title. | `tap look off` |
+| Is Claude's window at the front? | To stay quiet if you're already looking. It's checked once, when Claude needs you or finishes, and while the bubble is waiting for a reply. The answer is yes or no: it doesn't read which other app you're using, or any window title. | `tap look off` |
 | How long since the mouse or keyboard was touched? | To hold messages until you're back. Only the time, never what you typed. | Off unless you run `tap wait on` |
 | Is something full screen? | To keep the bubble off games and films. Windows answers yes or no, not which app it is. | Off unless you run `tap bubble on` |
 | Is any app using the microphone? | To wait until your call is over. It asks Windows' sound system for a yes or no, and never listens. | Off unless you run `tap calls quiet` |

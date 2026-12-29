@@ -1,7 +1,8 @@
 """The little window that shows what it's saying.
 
 It runs as its own program, only while something is being said, so a problem here can't silence the
-voice. It never takes the focus or a click, and stays away while something is full screen.
+voice. It never takes the focus, and stays away while something is full screen. The × closes it, and
+a click anywhere else goes to Claude's window.
 """
 import ctypes, io, json, logging, re, subprocess, sys, time
 from ctypes import wintypes
@@ -67,7 +68,8 @@ class Bubble:
 
     def __init__(self, settings, project, voice, pid=0):
         self.wanted, self.where, self.look = settings["bubble"], settings["bubble_at"], settings
-        self.reply = {"pid": pid, "key": settings["talk_key"], "to": project} if pid and settings["talk"] else None
+        self.pid = pid
+        self.reply = {"pid": pid, "key": settings["talk_key"], "to": project, "look": settings["look"]} if pid and settings["talk"] else None
         self.title, self.process, self.linger = f"{voice}  ·  {project}" if project else voice, None, 0.7
 
     def __enter__(self):
@@ -92,7 +94,7 @@ class Bubble:
 
     def say(self, text, clip=None):
         if self.process:
-            self._send(title=self.title, text=written(text), levels=levels(clip) if clip else [])
+            self._send(title=self.title, text=written(text), levels=levels(clip) if clip else [], pid=self.pid)
 
     def __exit__(self, *_):
         self._send(end=self.linger, reply=self.reply)
@@ -131,8 +133,8 @@ def main(where, scale, PANEL, INK, DIM, ACCENT):
     get, put = user32.GetWindowLongPtrW, user32.SetWindowLongPtrW
     get.restype, get.argtypes = ctypes.c_ssize_t, [wintypes.HWND, ctypes.c_int]
     put.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
-    # never active, not in the taskbar or Alt+Tab, clicks go through to what's underneath
-    put(window, -20, get(window, -20) | 0x08000000 | 0x80000 | 0x80 | 0x20)
+    # never active, not in the taskbar or Alt+Tab
+    put(window, -20, get(window, -20) | 0x08000000 | 0x80000 | 0x80)
     dwm.DwmSetWindowAttribute(wintypes.HWND(window), 33, ctypes.byref(ctypes.c_int(2)), 4)  # round corners on Windows 11
     dwm.DwmSetWindowAttribute(wintypes.HWND(window), 34, ctypes.byref(ctypes.c_int(int(ACCENT[5:7] + ACCENT[3:5] + ACCENT[1:3], 16))), 4)  # the accent colour as a thin outline
     moves = ctypes.c_int(1)
@@ -140,12 +142,12 @@ def main(where, scale, PANEL, INK, DIM, ACCENT):
     area = wintypes.RECT()
     user32.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0)  # the main screen without the taskbar
     area = (area.left, area.top, area.right, area.bottom)
-    bars, now = [], {"levels": [], "since": 0.0, "from": None, "ends": None, "spot": (0, 0), "shown": {}, "live": None}
+    bars, now = [], {"levels": [], "since": 0.0, "from": None, "ends": None, "spot": (0, 0), "shown": {}, "live": None, "pid": 0, "away": False, "check": 0.0}
     reply = [None]
     began = time.monotonic()
 
     def show(note):
-        now["live"] = note.get("live")
+        now["live"], now["pid"] = note.get("live"), note.get("pid", now["pid"])
         if {k: note.get(k) for k in ("title", "text", "hint")} == {k: now["shown"].get(k) for k in ("title", "text", "hint")} and not note.get("levels"):
             return
         now["shown"] = note
@@ -155,6 +157,8 @@ def main(where, scale, PANEL, INK, DIM, ACCENT):
         words = canvas.create_text(px(82), px(35), text=note["text"], font=normal, fill=INK, anchor="nw", width=px(328))
         if note.get("hint"):
             words = canvas.create_text(px(82), canvas.bbox(words)[3] + px(6), text=note["hint"], font=small, fill=ACCENT, anchor="nw", width=px(328))
+        for a, b in ((-1, 1), (1, -1)):  # the ×
+            canvas.create_line(px(412) - px(4), px(18) + a * px(4), px(412) + px(4), px(18) + b * px(4), fill=DIM, width=max(1, px(1.5)), capstyle="round")
         height = max(px(76), canvas.bbox(words)[3] + px(16))
         canvas.config(height=height)
         now.update(levels=note.get("levels", []), since=time.monotonic() + SOUND_STARTS, height=height,
@@ -183,6 +187,38 @@ def main(where, scale, PANEL, INK, DIM, ACCENT):
             canvas.coords(bar, px(22 + i * 7), now["height"] / 2 - half, px(22 + i * 7), now["height"] / 2 + half)
         return leaving < 1
 
+    def close():
+        """Put it away, and stop whatever it was doing."""
+        if reply[0]:
+            reply[0].abandon()
+        elif not now["ends"]:  # still talking
+            from .manners import HUSH
+            HUSH.touch()
+        root.destroy()
+
+    def click(event):
+        if not (event.x > px(394) and event.y < px(36)) and now["pid"]:
+            from .talk import Session
+            try:
+                (reply[0].session if reply[0] else Session(now["pid"])).show()
+            except Exception:  # the session has closed, say
+                pass
+            if not reply[0] and not now["ends"]:
+                return  # let it finish the sentence
+        close()
+
+    canvas.bind("<Button-1>", click)
+    canvas.config(cursor="hand2")
+
+    def back_at_claude():
+        """You came back to Claude's window by yourself, so there's nothing left to offer."""
+        if time.monotonic() < now["check"]:
+            return False
+        now["check"] = time.monotonic() + 0.25
+        front = reply[0].session.in_front()
+        now["away"] = now["away"] or not front
+        return front and now["away"]
+
     def offer(wanted):
         """Start waiting for the talk key, unless this isn't a moment you could reply."""
         from .talk import Reply, Session, holder
@@ -190,6 +226,7 @@ def main(where, scale, PANEL, INK, DIM, ACCENT):
             session = Session(wanted["pid"])
             if session.look()[0] != "box":
                 return False
+            now["look"] = wanted["look"]
             reply[0], now["title"] = Reply(session, holder(wanted["key"]), wanted["key"]), f"You  ·  {wanted['to']}"
             return True
         except Exception:  # the session has closed, say
@@ -213,6 +250,8 @@ def main(where, scale, PANEL, INK, DIM, ACCENT):
             else:
                 show({"title": now["title"] if "text" in view else now["shown"]["title"], "text": view.get("text", now["shown"]["text"]),
                       "hint": view["hint"], "live": view.get("level")})
+        if reply[0] and reply[0].state == "offer" and now["look"] and back_at_claude():
+            reply[0], now["ends"] = None, time.monotonic()
         waiting = now["from"] is None
         if reply[0] and full_screen():
             reply[0].abandon()

@@ -3,4 +3,9 @@ __pycache__/
 .pytest_cache/
 dist/
 comparison/
-launch-video/
+launch-video/*
+!launch-video/src/
+!launch-video/sound.py
+!launch-video/package.json
+!launch-video/README.md
+launch-video/src/timing.json

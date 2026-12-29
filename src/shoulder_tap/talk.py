@@ -131,7 +131,24 @@ class Session:
         if not k.AttachConsole(pid):
             raise ctypes.WinError(ctypes.get_last_error())
         k.SetConsoleCtrlHandler(None, True)  # Ctrl+C there is meant for Claude Code, not for us
+        user = self.user = ctypes.WinDLL("user32")
+        k.GetConsoleWindow.restype = user.GetAncestor.restype = user.GetForegroundWindow.restype = w.HWND
+        user.GetAncestor.argtypes = [w.HWND, w.UINT]
+        for name in ("SetForegroundWindow", "IsIconic"):
+            getattr(user, name).argtypes = [w.HWND]
+        user.ShowWindow.argtypes = [w.HWND, ctypes.c_int]
+        self.window = user.GetAncestor(k.GetConsoleWindow(), 3)  # the visible window that owns the terminal
         self.keys = k.CreateFileW("CONIN$", 0xC0000000, 3, None, 3, 0, None)
+
+    def in_front(self):
+        return bool(self.window) and self.user.GetForegroundWindow() == self.window
+
+    def show(self):
+        """Bring its window to the front."""
+        if self.window:
+            if self.user.IsIconic(self.window):
+                self.user.ShowWindow(self.window, 9)
+            self.user.SetForegroundWindow(self.window)
 
     def look(self):
         screen = self.k.CreateFileW("CONOUT$", 0xC0000000, 3, None, 3, 0, None)

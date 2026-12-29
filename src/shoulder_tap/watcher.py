@@ -198,7 +198,7 @@ def watch(stay=False):
     while True:
         try:
             settings = load()
-            messages = [(Say("recap", *compose_recap(text, cwd), cwd, typed, session_pid(session) if settings["talk"] else 0), cwd, typed) for text, cwd, typed, session in tail.poll() if typed or settings["recaps"]]
+            messages = [(Say("recap", *compose_recap(text, cwd), cwd, typed, session_pid(session) if settings["bubble"] else 0), cwd, typed) for text, cwd, typed, session in tail.poll() if typed or settings["recaps"]]
             for note in events.collect():
                 if note["kind"] == "again":
                     messages.append((last._replace(asked=True), "again", True))
