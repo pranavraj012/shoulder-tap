@@ -83,6 +83,8 @@ def run():
         settings["voice"] = voices if len(voices) > 1 else voices[0]
         settings["speed"] = ask("select", "How fast should it talk?", choices=[
             Choice("Normal", 1.0), Choice("Relaxed", 0.9), Choice("Brisk", 1.15), Choice("Fast", 1.3)])
+        settings["wait"] = ask("select", "If you've left the PC when a recap arrives:", choices=[
+            Choice("Read it right away", False), Choice("Wait until I'm back", True)])
         auto = ask("confirm", "Start automatically whenever you open Claude Code?", default=False)
         now = ask("confirm", "Turn it on now?", default=True)
     except Cancelled:

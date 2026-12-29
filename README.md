@@ -1,4 +1,4 @@
-# hey-boss
+# shoulder-tap
 
 **Claude Code finishes while you're in another window. This tells you, out loud.**
 
@@ -27,7 +27,7 @@ winget install astral-sh.uv
 Close PowerShell and open it again, then:
 
 ```powershell
-uv tool install "https://github.com/pranavraj012/hey-boss/archive/refs/heads/main.zip"
+uv tool install "https://github.com/pranavraj012/shoulder-tap/archive/refs/heads/main.zip"
 voice setup
 ```
 
@@ -44,6 +44,8 @@ Put `!` in front of any command:
 ```
 
 Now type `/recap` to hear one straight away. After that, leave Claude Code for 3 minutes and it speaks up by itself, once the session has at least three turns.
+
+**Left the PC?** By default it speaks anyway. Run `voice wait on` and it holds automatic recaps until you touch the mouse or keyboard again. A `/recap` you type is always read right away.
 
 It stops a couple of minutes after you close Claude Code. To start it every time, run `voice autostart on`.
 
@@ -73,7 +75,7 @@ It stops a couple of minutes after you close Claude Code. To start it every time
 Eponine is an optional extra, because it needs about 800 MB more:
 
 ```powershell
-uv tool install --reinstall "voice-recaps[pocket] @ https://github.com/pranavraj012/hey-boss/archive/refs/heads/main.zip"
+uv tool install --reinstall "voice-recaps[pocket] @ https://github.com/pranavraj012/shoulder-tap/archive/refs/heads/main.zip"
 ```
 
 </details>
@@ -98,7 +100,7 @@ Run `voice stop` first, then:
 
 ```powershell
 # Update
-uv tool install --reinstall "https://github.com/pranavraj012/hey-boss/archive/refs/heads/main.zip"
+uv tool install --reinstall "https://github.com/pranavraj012/shoulder-tap/archive/refs/heads/main.zip"
 
 # Remove
 voice uninstall

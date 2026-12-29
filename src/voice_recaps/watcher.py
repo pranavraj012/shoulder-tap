@@ -15,11 +15,12 @@ LOCK, PID = DATA / "watcher.lock", DATA / "watcher.pid"
 # Automatic recaps are "away_summary" entries; a typed /recap is a "local_command" entry.
 MARKS = (b'"away_summary"', b'"command":"recap"')
 POLL_SECONDS = 0.5
+AWAY_SECONDS = 120  # no mouse or keyboard for this long means you have left the PC
 log = logging.getLogger("voice_recaps")
 
 
 class Tail:
-    """Yields recaps added to any session transcript after start-up."""
+    """Yields (text, folder, typed) for recaps added to any session transcript after start-up."""
 
     def __init__(self, root=CLAUDE / "projects"):
         self.root, self.started, self.seen = root, datetime.now(timezone.utc), set()
@@ -53,21 +54,54 @@ class Tail:
             d = json.loads(line)
             if d.get("type") != "system" or d["uuid"] in self.seen:
                 return None
-            text = d["content"]
+            text, typed = d["content"], False
             if d.get("subtype") == "local_command" and d["commandRun"]["command"] == "recap":
                 m = re.fullmatch(r"\s*<local-command-stdout>(.+)</local-command-stdout>\s*", text, re.S)
                 if not m:
                     return None
-                text = m[1]
+                text, typed = m[1], True
             elif d.get("subtype") != "away_summary":
                 return None
             # Resumed or forked sessions copy old entries into new files.
             if datetime.fromisoformat(d["timestamp"]) < self.started:
                 return None
             self.seen.add(d["uuid"])
-            return text, d.get("cwd", "")
+            return text, d.get("cwd", ""), typed
         except (ValueError, KeyError, TypeError, AttributeError):
             return None
+
+
+class Inbox:
+    """Decides when each recap is read: now, or once you are back at the PC."""
+
+    def __init__(self):
+        self.held = {}  # folder -> its latest recap
+
+    def due(self, recaps, idle, wait):
+        now, away = [], wait and idle >= AWAY_SECONDS
+        for text, cwd, typed in recaps:
+            self.held.pop(cwd, None)  # a newer recap replaces an unread one
+            if away and not typed:  # you asked for a typed one, so it never waits
+                self.held[cwd] = text
+            else:
+                now.append((text, cwd))
+        if self.held and not away:
+            now = [(text, cwd) for cwd, text in self.held.items()] + now
+            self.held.clear()
+        return now
+
+
+def idle_seconds():
+    """Seconds since the mouse or keyboard was last touched."""
+    from ctypes import wintypes
+
+    class LastInput(ctypes.Structure):
+        _fields_ = [("size", wintypes.UINT), ("time", wintypes.DWORD)]
+
+    info = LastInput(ctypes.sizeof(LastInput))
+    if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
+        return 0
+    return ((ctypes.windll.kernel32.GetTickCount() - info.time) & 0xFFFFFFFF) / 1000
 
 
 def claude_running():
@@ -133,11 +167,16 @@ def watch():
         log.info("voice loaded")
     except Exception:
         log.exception("could not load the voice")
-    turn, misses, check = 0, 0, time.monotonic() + 60
+    inbox, turn, misses, check = Inbox(), 0, 0, time.monotonic() + 60
     while True:
         try:
-            for recap, cwd in tail.poll():
-                voices = voices_of(load())
+            recaps, settings = list(tail.poll()), load()
+            waiting = len(inbox.held)
+            due = inbox.due(recaps, idle_seconds(), settings["wait"])
+            if len(inbox.held) > waiting:
+                log.info("you're away, holding a recap until you're back")
+            for recap, cwd in due:
+                voices = voices_of(settings)
                 voice = voices[turn % len(voices)]
                 turn += 1
                 text = script_for(recap, cwd)
@@ -147,7 +186,7 @@ def watch():
             log.exception("could not speak a recap")
         if time.monotonic() >= check:
             misses = 0 if claude_running() else misses + 1
-            if misses >= 2:
+            if misses >= 2 and not inbox.held:
                 log.info("Claude Code is closed, stopping")
                 break
             check = time.monotonic() + 60

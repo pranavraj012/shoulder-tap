@@ -9,6 +9,7 @@ CONFIG, MODELS, LOG = DATA / "config.json", DATA / "models", DATA / "watcher.log
 DEFAULTS = {
     "voice": "af_heart",
     "speed": 1.0,
+    "wait": False,  # hold recaps until you are back at the PC
     "call_me": ["boss"],
     "greetings": [
         "Excuse me, {you}. An update on {project}.",

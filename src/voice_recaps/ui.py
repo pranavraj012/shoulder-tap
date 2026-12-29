@@ -35,6 +35,7 @@ COMMANDS = [
     ("Setup", [
         ("setup", "The guided setup"),
         ("autostart on", "Start with Claude Code, or off"),
+        ("wait on", "If you've left the PC, wait until you're back"),
         ('say "Hello"', "Say anything"),
         ("doctor", "Find out why it's silent"),
         ("uninstall", "Remove settings and voices"),
@@ -61,6 +62,7 @@ def status(settings, on, auto):
     t.add_row("Speed", f"{settings['speed']:g}×")
     t.add_row("Calls you", Text(", ".join(settings["call_me"])))
     t.add_row("Greetings", str(len(settings["greetings"])))
+    t.add_row("If you're away", "waits until you're back" if settings["wait"] else "speaks anyway")
     t.add_row("Autostart", "on" if auto else "off")
     panel(t, "voice")
     console.print("  [dim]All commands:[/] voice help")

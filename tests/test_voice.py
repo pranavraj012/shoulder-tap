@@ -36,9 +36,9 @@ def test_tail_speaks_only_new_complete_recaps(tmp_path):
     assert list(tail.poll()) == []
     with f.open("a") as h:
         h.write(new[40:])
-    assert list(tail.poll()) == [("You did x.", "C:\\x\\my-app")]
+    assert list(tail.poll()) == [("You did x.", "C:\\x\\my-app", False)]
     (tmp_path / "p/fork.jsonl").write_text(old + new + entry(text="Fresh."))  # a resumed session copies old entries
-    assert [text for text, _ in tail.poll()] == ["Fresh."]
+    assert [r[0] for r in tail.poll()] == ["Fresh."]
 
 
 def test_typed_recap(tmp_path):
@@ -49,7 +49,7 @@ def test_typed_recap(tmp_path):
     lines += entry(text=out, subtype="local_command", commandRun={"command": "cost", "args": "recap"})
     lines += entry(text="<local-command-stderr>No</local-command-stderr>", subtype="local_command", commandRun={"command": "recap", "args": ""})
     (tmp_path / "p/a.jsonl").write_text(lines)
-    assert [text for text, _ in tail.poll()] == ["All done."]
+    assert [(r[0], r[2]) for r in tail.poll()] == [("All done.", True)]
 
 
 @pytest.mark.parametrize("raw, spoken", [
@@ -115,10 +115,23 @@ def test_autostart_leaves_other_settings_alone():
 
 def test_wizard(sandbox, monkeypatch):
     from voice_recaps import wizard
-    answers = iter(["my name", "Nguyen", False, "Win", True, "af_bella", False, "am_puck", True, True, "bf_emma", True, 1.15, False, False])
+    answers = iter(["my name", "Nguyen", False, "Win", True, "af_bella", False, "am_puck", True, True, "bf_emma", True, 1.15, True, False, False])
     monkeypatch.setattr(wizard, "ask", lambda *a, **k: next(answers))
     monkeypatch.setattr(speech, "ready", lambda: True)
     wizard.run()
     s = store.load()
     assert (s["call_me"], s["pronounce"], s["voice"], s["speed"]) == (["Nguyen"], {"Nguyen": "Win"}, ["am_puck", "bf_emma"], 1.15)
-    assert not autostart.enabled()
+    assert s["wait"] and not autostart.enabled()
+
+
+def test_waits_until_you_are_back():
+    inbox, away, here = watcher.Inbox(), watcher.AWAY_SECONDS + 1, 1
+    assert inbox.due([("a", "app", False)], away, wait=False) == [("a", "app")]  # off: always right away
+    assert inbox.due([("a", "app", False)], here, wait=True) == [("a", "app")]  # at the PC: right away
+    assert inbox.due([("old", "app", False)], away, wait=True) == []
+    assert inbox.due([("new", "app", False), ("b", "site", False)], away, wait=True) == []
+    assert inbox.due([("asked", "docs", True)], away, wait=True) == [("asked", "docs")]  # typed: right away
+    assert inbox.due([], here, wait=True) == [("new", "app"), ("b", "site")]  # back: latest per project
+    assert inbox.due([], here, wait=True) == []
+    inbox.due([("c", "app", False)], away, wait=True)
+    assert inbox.due([], away, wait=False) == [("c", "app")]  # switched off while holding

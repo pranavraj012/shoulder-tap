@@ -163,6 +163,13 @@ def cmd_autostart(args):
     ui.ok("It will start whenever you open Claude Code" if args == ["on"] else "It will only start when you run voice start")
 
 
+def cmd_wait(args):
+    if args not in (["on"], ["off"]):
+        raise UserError(f"Waiting is {'on' if load()['wait'] else 'off'}. Change it with: voice wait on, or off")
+    save(wait=args == ["on"])
+    ui.ok("If you've left the PC, recaps wait until you touch the mouse or keyboard" if args == ["on"] else "Recaps are read right away, even if you've left the PC")
+
+
 def cmd_doctor(args):
     def check(good, label, fix=""):
         ui.console.print(f"  [green]✓[/] {label}" if good else f"  [red]✗[/] {label}\n    [dim]{fix}[/]")
