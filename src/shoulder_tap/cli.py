@@ -37,6 +37,17 @@ def cmd_settings(args):
     menu.run()
 
 
+def cmd_tour(args):
+    if not speech.ready():
+        raise UserError("Not set up yet. Open a normal terminal and run: tap setup")
+    if not interactive():
+        ui.essentials(load())
+        ui.console.print("  [dim]To try these one by one, open a normal terminal and run:[/] tap tour")
+        return
+    from . import tour
+    tour.run()
+
+
 def cmd_update(args):
     from . import update
     now, new = update.current(), update.latest()
@@ -409,6 +420,14 @@ def cmd_bubble(args):
         ui.ok("No bubble. You'll only hear it" + (", and hold to talk is off too, because it needs the bubble" if settings["talk"] else ""))
         return
     words = [a.lower() for a in args]
+    if words[0] in ("catchup", "catch-up"):
+        if words[1:] not in (["on"], ["off"]):
+            raise UserError(f"Catching up after full screen is {'on' if settings['bubble_catch_up'] else 'off'}. Change it with: tap bubble catchup on, or off")
+        save(bubble_catch_up=words[1] == "on")
+        ui.ok("After full screen, the bubble will show what you missed" if words[1] == "on" else "Nothing will pop up after full screen")
+        if words[1] == "on" and not settings["bubble"]:
+            ui.console.print("  [dim]The bubble itself is off. Turn it on with:[/] tap bubble on")
+        return
     if words[0] in ("color", "colour") and len(words) == 2:
         if words[1] not in bubble.COLORS and not re.fullmatch(r"#[0-9a-f]{6}", words[1]):
             raise UserError(f"Choose from {', '.join(bubble.COLORS)}, or give your own like: tap bubble color \"#3366ff\"")

@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from shoulder_tap import bubble, chimes, cli, events, hooks, manners, speech, store, styles, talk, voices, watcher
+from shoulder_tap import bubble, chimes, cli, events, hooks, manners, speech, store, styles, talk, tour, voices, watcher, wizard
 
 
 @pytest.fixture(autouse=True)
@@ -20,7 +20,7 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(talk, "CLAUDE", tmp_path / "claude")
     said = []
     monkeypatch.setattr(speech, "play", lambda clip, stop=None: None)
-    monkeypatch.setattr(speech, "speak", lambda text, voice=None, settings=None, before=None, caption=None: said.append((voice, text)))
+    monkeypatch.setattr(speech, "speak", lambda text, voice=None, settings=None, stop=None, before=None, caption=None: said.append((voice, text)))
     return said
 
 
@@ -130,7 +130,7 @@ def test_autostart_leaves_other_settings_alone():
 
 def test_wizard(sandbox, monkeypatch):
     from shoulder_tap import wizard
-    answers = iter([["chief", "name"], "Nguyen", False, "WIN", True, "butler", True, True, "af_bella", False, "am_puck", True, True, "bf_emma", True, 1.15, ["needs"], True, False, False])
+    answers = iter([["chief", "name"], "Nguyen", False, "WIN", True, "butler", True, True, "af_bella", False, "am_puck", True, True, "bf_emma", True, 1.15, ["needs"], True, False, False, False])
     monkeypatch.setattr(wizard, "ask", lambda *a, **k: next(answers))
     monkeypatch.setattr(speech, "ready", lambda: True)
     wizard.run()
@@ -746,3 +746,87 @@ def test_project_name_and_sound_together(tmp_path, monkeypatch, sandbox):
     assert speech.project_name(str(tmp_path)) == "My API"
     with pytest.raises(store.UserError):
         cli.cmd_project([" "])
+
+
+def test_catching_up_after_full_screen():
+    missed = bubble.Missed()
+    assert not missed.due(False, 100)
+    missed.add("blog", "Boss, Claude needs you in blog.", 1)
+    missed.add("shop", "Boss, Claude has finished in shop.", 2)
+    missed.add("blog", "Boss, Claude has finished in blog.", 3)  # replaces the older one
+    assert not missed.due(True, 100) and not missed.due(False, 101)
+    assert not missed.due(True, 102) and not missed.due(False, 103)  # only a loading screen: start counting again
+    assert not missed.due(False, 104) and missed.due(False, 105)
+    assert missed.take() == "Boss, Claude has finished in shop.\nBoss, Claude has finished in blog." and missed.pid == 3
+    assert not missed.due(False, 200)
+    for i in range(5):
+        missed.add(i, f"Message {i}. " + "Quite long. " * 20, 0)
+    text = missed.take()
+    assert text.endswith("And 2 more") and "Message 1" not in text and "Message 4" in text
+    assert bubble.written(text) == text  # it fits
+
+
+def test_catch_up_setting(sandbox):
+    cli.cmd_bubble(["catchup", "off"])
+    assert not store.load()["bubble_catch_up"] and not store.load()["bubble"]
+    cli.cmd_bubble(["catchup", "on"])
+    assert store.load()["bubble_catch_up"]
+    with pytest.raises(store.UserError):
+        cli.cmd_bubble(["catchup"])
+
+
+def test_tour(sandbox, monkeypatch, capsys):
+    import contextlib
+    shown = []
+
+    class Window(contextlib.nullcontext):
+        def __init__(self, settings, *_):
+            super().__init__(self)
+            shown.append(settings["bubble"])
+        say = None
+
+    class Pressed(contextlib.nullcontext):
+        def __init__(self, key):
+            super().__init__(self)
+        is_set = lambda self: next(presses)
+
+    answers, presses = iter([True, False, True, True, ""]), iter([False, True])  # again, enough, keep the bubble, retry the key, Enter
+    monkeypatch.setattr(tour, "ask", lambda *a, **k: next(answers))
+    monkeypatch.setattr(tour, "Bubble", Window)
+    monkeypatch.setattr(manners, "Interruptible", Pressed)
+    tour.run()
+    assert shown == [False, False, True] and store.load()["bubble"]
+    assert "needs you" in sandbox[0][1] and "finished" in sandbox[2][1] and sandbox[3][1] == sandbox[4][1] == tour.LONG
+    assert next(answers, "none left") == "none left"
+
+    def leave(*a, **k):
+        raise wizard.Cancelled
+    monkeypatch.setattr(tour, "ask", leave)
+    with pytest.raises(store.UserError, match="Tour stopped"):
+        tour.run()
+    monkeypatch.setattr(speech, "ready", lambda: True)
+    monkeypatch.setattr(cli, "interactive", lambda: False)
+    monkeypatch.setattr(cli.ui.console, "_file", None)
+    cli.cmd_tour([])
+    assert "/recap" in capsys.readouterr().out
+
+
+def test_command_list_in_the_docs_is_current():
+    import runpy
+    from pathlib import Path
+    docs = Path(__file__).parents[1] / "docs"
+    assert (docs / "commands.md").read_text(encoding="utf-8") == runpy.run_path(str(docs / "commands.py"))["build"](), "run: uv run docs/commands.py"
+
+
+def test_links_in_the_docs_work():
+    from pathlib import Path
+    root = Path(__file__).parents[1]
+    slug = lambda heading: re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
+    anchors = lambda path: {slug(h) for h in re.findall(r"^#+ (.+)$", path.read_text(encoding="utf-8"), re.M)}
+    for page in [root / "README.md", *(root / "docs").glob("*.md")]:
+        for link in re.findall(r"\]\(([^)\s]+)\)|(?:src)=\"([^\"]+)\"", page.read_text(encoding="utf-8")):
+            target, _, anchor = (link[0] or link[1]).partition("#")
+            if target.startswith("http"):
+                continue
+            path = (page.parent / target).resolve() if target else page
+            assert path.exists() and (not anchor or anchor in anchors(path)), f"{page.name}: {target}#{anchor}"

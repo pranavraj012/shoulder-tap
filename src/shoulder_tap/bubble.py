@@ -49,10 +49,10 @@ def levels(clip):
     return [round(p / top, 2) for p in peaks]
 
 
-def written(text):
+def written(text, limit=220):
     """Back to how it's written: "main dot py" is only for the ear."""
     text = re.sub(r"(?<=\w) dot (?=\w)", ".", text)
-    return text if len(text) <= 220 else text[:220].rsplit(" ", 1)[0] + "…"
+    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0] + "…"
 
 
 def place(where, size, area, margin):
@@ -60,6 +60,39 @@ def place(where, size, area, margin):
     (w, h), (left, top, right, bottom) = size, area
     x = left + margin if "left" in where else right - margin - w if "right" in where else (left + right - w) // 2
     return x, top + margin if where.startswith("top") else bottom - margin - h
+
+
+class Missed:
+    """What was said while something was full screen, to show once you're back. Kept in memory only."""
+    SETTLE = 2  # seconds out of full screen, so a loading screen doesn't count
+
+    def __init__(self):
+        self.lines, self.pid, self.out_since = {}, 0, None
+
+    def add(self, key, line, pid):
+        self.lines.pop(key, None)  # only the latest for each project
+        self.lines[key], self.pid, self.out_since = line, pid, None
+
+    def due(self, busy, now):
+        """busy: still full screen, or nobody is at the PC to see it."""
+        if not self.lines or busy:
+            self.out_since = None
+            return False
+        self.out_since = self.out_since or now
+        return now - self.out_since >= self.SETTLE
+
+    def take(self):
+        lines, self.lines = list(self.lines.values()), {}
+        if len(lines) == 1:
+            return written(lines[0])
+        more = [f"And {len(lines) - 3} more"] if len(lines) > 3 else []
+        return "\n".join([written(line, 64) for line in lines[-3:]] + more)
+
+    def show(self, settings):
+        window = Bubble(settings, "", "While you were full screen", self.pid)
+        window.reply, window.linger = None, 15
+        with window:
+            window.say(self.take())
 
 
 class Bubble:

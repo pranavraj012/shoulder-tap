@@ -133,15 +133,14 @@ def run():
         watcher.start()
     ui.console.print()
     ui.ok("All set. Your settings are saved.")
-    ui.panel(
-        ("It's on." if now else "Turn it on in Claude Code with:  [bold]! tap start[/]") + "\n\n"
-        "[bold]Try it now:[/] in Claude Code, type [bold]/recap[/]\n"
-        "[bold]After that:[/] work in another window and it speaks up by itself.\n\n"
-        "Inside Claude Code, put [bold]![/] in front of any command:\n"
-        "  [bold]! tap puck[/]        [dim]switch voice[/]\n"
-        "  [bold]! tap speed 1.2[/]   [dim]talk faster[/]\n"
-        "  [bold]! tap stop[/]        [dim]turn it off[/]\n"
-        "  [bold]! tap help[/]        [dim]everything else[/]\n\n"
-        f"[bold]To stop it mid-sentence:[/] {settings['hotkey'] or 'tap hush'}\n"
-        "[bold]No talking at night:[/] ! tap quiet 11pm-8am", "How to use it")
+    if not now:
+        ui.console.print("  [dim]Turn it on in Claude Code with:[/] ! tap start")
+    try:
+        if ask("confirm", "Practice the basics? It takes a minute", default=True):
+            from . import tour
+            tour.run()
+            return
+    except Cancelled:
+        pass
+    ui.essentials(settings)
     speech.speak(speech.fill("All set, {you}. I'll keep you posted.", settings), voices[0], settings)

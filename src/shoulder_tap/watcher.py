@@ -10,7 +10,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from . import chimes, events, hooks
-from .bubble import Bubble
+from .bubble import Bubble, Missed, full_screen
 from .manners import Interruptible, on_a_call, quiet_reason
 from .speech import common_lines, compose_event, compose_recap, play, prepare_one, project_name, shorten, speak, synthesize
 from .store import CLAUDE, DATA, LOG, UserError, load, voices_of
@@ -22,6 +22,7 @@ LOCK, PID = DATA / "watcher.lock", events.PID
 MARKS = (b'"away_summary"', b'"command":"recap"')
 POLL_SECONDS = 0.5
 AWAY_SECONDS = 120  # no mouse or keyboard for this long means you have left the PC
+HERE_SECONDS = 10  # touched this recently means you'd see something appear
 log = logging.getLogger("shoulder_tap")
 
 
@@ -193,6 +194,7 @@ def watch(stay=False):
         log.info("voice loaded")
     except Exception:
         log.exception("could not load the voice")
+    missed = Missed()
     inbox, turn, misses, check = Inbox(), 0, 0, time.monotonic() + 60
     last = Say("message", "Nothing to repeat yet.")  # for tap again; kept in memory only
     while True:
@@ -218,6 +220,7 @@ def watch(stay=False):
                 turn += 1
                 detail = "full" if say.asked else settings["detail"]
                 text = shorten(say.kind, say.opening, say.rest) if detail == "short" else f"{say.opening} {say.rest}".strip()
+                hidden = settings["bubble"] and settings["bubble_catch_up"] and not say.asked and full_screen()
                 log.info("chime" if detail == "chime" else f"speaking as {voice}")  # never what it says
                 with Interruptible(settings["hotkey"]) as stop, Bubble(settings, project_name(say.folder) if say.folder else "", name_of(voice), say.pid) as bubble:
                     if detail == "chime":
@@ -228,6 +231,11 @@ def watch(stay=False):
                         speak(text, voice, settings, stop, None if say.asked else chimes.before(say.kind, settings), bubble.say)
                 if stop.is_set():
                     log.info("told to stop")
+                elif hidden:  # stopping it means you heard it
+                    missed.add(key, shorten(say.kind, say.opening, say.rest), say.pid)
+            if missed.lines and missed.due(full_screen() or idle_seconds() > HERE_SECONDS or talking(), time.monotonic()):
+                log.info("showing what was said during full screen")
+                missed.show(settings)
             if not due and tail.folders:
                 kinds = settings["detail"] != "chime" and [k for k in ("needs", "done") if hooks.enabled(k)] or []
                 prepare_one(common_lines(kinds, tail.folders, settings), settings)

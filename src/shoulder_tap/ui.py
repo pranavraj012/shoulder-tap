@@ -50,6 +50,7 @@ COMMANDS = [
         ("detail short", "One line. Or chime, or full"),
         ("bubble on", "Show the words in a small window"),
         ("bubble large light", "Its place, size and look: tap bubble"),
+        ("bubble catchup off", "Don't show what I missed in full screen"),
         ("talk on", "Hold a key to reply by voice"),
         ("talk key mouse4", "Choose the key, or press it: tap talk key"),
         ("chime", "The sound before it speaks. See them all"),
@@ -78,6 +79,7 @@ COMMANDS = [
     ("Setup", [
         ("settings", "Change anything from a menu"),
         ("setup", "The guided setup"),
+        ("tour", "Practice the basics, in a minute"),
         ("update", "Get the latest version"),
         ("autostart on", "Start with Claude Code, or off"),
         ("look off", "Speak even if you're watching"),
@@ -90,6 +92,7 @@ COMMANDS = [
 
 
 TIPS = [  # (setting that makes it pointless, tip)
+    (None, "New here? tap tour takes a minute"),
     ("quiet", "Want silence at night? tap quiet 11pm-8am"),
     ("calls", "On calls a lot? tap calls quiet"),
     ("style", "Fancy a change? tap style butler"),
@@ -148,6 +151,7 @@ def bubble(settings):
         t.add_row(label, Text("  ").join(Text(n, style=f"bold {ACCENT}" if n == settings[key] else "dim") for n in names))
     t.add_row("", "")
     t.add_row("Now", "on" if settings["bubble"] else "off   turn on with tap bubble on")
+    t.add_row("After full screen", "shows what you missed" if settings["bubble_catch_up"] else "shows nothing")
     t.add_row("Change it", "tap bubble top-right large light")
     t.add_row("", 'tap bubble color teal, or your own: "#3366ff"')
     panel(t, "bubble")
@@ -192,6 +196,24 @@ def status(settings, on, hooks):
     panel(t, "tap")
     console.print("  [dim]All commands:[/] tap help")
     console.print(f"  [dim]Tip: {tip(settings)}[/]")
+
+
+def essentials(settings):
+    """The few things worth remembering."""
+    t = Table.grid(padding=(0, 3))
+    t.add_column(style=f"bold {ACCENT}", no_wrap=True)
+    t.add_column()
+    for command, what in [
+        ("! tap start", "Turn it on. ! tap stop turns it off"),
+        ("/recap", "Hear where things stand, any time"),
+        (settings["hotkey"] or "! tap hush", "Stop it mid-sentence" + (", from any app" if settings["hotkey"] else "")),
+        ("! tap again", "Repeat the last message"),
+        ("! tap mute 1h", "An hour of silence"),
+        ("! tap puck", "Change voice. ! tap list shows them all"),
+        ("! tap help", "Everything else"),
+    ]:
+        t.add_row(Text(command), what)
+    panel(Group(Text("Type these in Claude Code. In a normal terminal, leave out the !", style="dim"), Text(""), t), "the basics")
 
 
 def commands():

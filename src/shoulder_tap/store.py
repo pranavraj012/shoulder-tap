@@ -44,6 +44,7 @@ DEFAULTS = {
     "bubble_size": "normal",
     "bubble_theme": "dark",  # or "light", or "auto" to match Windows
     "bubble_color": "coral",  # a name from bubble.py, or something like "#3366ff"
+    "bubble_catch_up": True,  # after full screen, show what was said meanwhile
     "talk": False,  # hold a key to reply, using Claude Code's own dictation
     "talk_key": "rightctrl+rightalt",
     "voices_here": {},  # folder -> voice or voices
