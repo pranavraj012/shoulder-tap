@@ -1,7 +1,7 @@
 """`tap settings`: everything in one place."""
 from questionary import Choice, Separator
 
-from . import cli, hooks, styles, ui
+from . import chimes, cli, hooks, styles, ui
 from .store import load, voices_of
 from .voices import name_of
 from .wizard import Cancelled, ask, choose_voice
@@ -19,6 +19,7 @@ def rows(s):
         None,
         ("Tells you about", ", ".join(about) or "nothing", taps),
         ("How much it says", s["detail"], detail),
+        ("Chime before it speaks", chimes.summary(s), chime),
         ("Finished means", f"{s['done_after']:g} min or more", minutes),
         None,
         ("Quiet hours", " to ".join(s["quiet"]) or "off", quiet),
@@ -79,6 +80,19 @@ def taps(s):
 
 def detail(s):
     cli.cmd_detail([pick("How much should it say?", [("Everything", "full"), ("One line", "short"), ("Just a chime", "chime")])])
+
+
+def chime(s):
+    kinds = pick("Chime:", [("Change it for everything", "all"), *((f"Only for: {label}", kind) for kind, label in chimes.KINDS.items()),
+                            ("Volume", "volume"), ("Turn it off", "off") if s["chime_on"] else ("Turn it on", "on")])
+    if kinds in ("on", "off"):
+        return cli.cmd_chime([kinds])
+    if kinds == "volume":
+        return cli.cmd_chime(["volume", pick("Volume:", [("Quieter", "50"), ("Normal", "100"), ("Louder", "200")])])
+    sound = pick("Sound:", [(f"{n:<10}{v[0]}", n) for n, v in chimes.SOUNDS.items()] + [("My own .wav file", "own")] + [("No sound", "off")] * (kinds != "all"))
+    if sound == "own":
+        sound = typed("Where is the file?", r"C:\Sounds\ding.wav").strip('"')
+    cli.cmd_chime([sound] if kinds == "all" else [kinds, sound])
 
 
 def minutes(s):

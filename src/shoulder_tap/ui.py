@@ -10,6 +10,7 @@ from rich.text import Text
 
 from . import manners, styles
 from .helptext import PAGES
+from . import chimes as sounds
 from .store import names_of, voices_of
 from .voices import VOICES, name_of
 
@@ -45,6 +46,9 @@ COMMANDS = [
         ("style", "See the ready-made styles"),
         ("style butler", "Use one. tap style undo goes back"),
         ("detail short", "One line. Or chime, or full"),
+        ("chime", "The sound before it speaks. See them all"),
+        ("chime glow", "Pick one, or your own .wav, or off"),
+        ("chime done glow", "A different one for finished tasks"),
     ]),
     ("Voice", [
         ("heart", "Switch voice"),
@@ -84,6 +88,7 @@ TIPS = [  # (setting that makes it pointless, tip)
     ("calls", "On calls a lot? tap calls quiet"),
     ("style", "Fancy a change? tap style butler"),
     ("voices_here", "Tell projects apart by voice: tap here emma"),
+    (None, "Want a different sound? tap chime"),
     (None, "Need an hour of peace? tap mute 1h"),
     (None, "Missed what it said? tap again"),
     ("projects", 'Folder has an odd name? tap project "My App"'),
@@ -108,6 +113,25 @@ def panel(body, title):
     console.print(Panel(body, title=f"[bold {ACCENT}]{title}[/]", title_align="left", border_style="dim", box=ROUNDED, padding=(1, 2), expand=False))
 
 
+def chimes(settings):
+    t = Table.grid(padding=(0, 3))
+    t.add_column(style="bold")
+    t.add_column(style="dim")
+    for name, sound in sounds.SOUNDS.items():
+        t.add_row(name, sound[0])
+    t.add_row("", "")
+    if settings["chime_on"]:
+        for kind, label in sounds.KINDS.items():
+            t.add_row(Text(sounds.chosen(settings, kind), style=ACCENT), label)
+        t.add_row(Text(str(settings["chime_volume"]), style=ACCENT), "Volume")
+    else:
+        t.add_row("Off", "turn on with tap chime on")
+    t.add_row("", "")
+    t.add_row("Hear one", "tap chime test glow")
+    t.add_row("Use it", "tap chime glow, or tap chime done glow")
+    panel(t, "chime")
+
+
 def status(settings, on, hooks):
     voices = voices_of(settings)
     t = Table.grid(padding=(0, 3))
@@ -128,6 +152,7 @@ def status(settings, on, hooks):
         t.add_row("Style", Text(settings["style"]))
     if settings["detail"] != "full":
         t.add_row("Detail", {"short": "one line", "chime": "just a chime"}[settings["detail"]])
+    t.add_row("Chime", Text(sounds.summary(settings)))
     t.add_row("Speed", f"{settings['speed']:g}×")
     t.add_row("Calls you", Text(", ".join(names_of(settings))))
     t.add_row("Greetings", str(len(settings["greetings"])))

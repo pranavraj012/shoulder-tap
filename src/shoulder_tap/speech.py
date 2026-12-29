@@ -218,18 +218,27 @@ def synthesize(text, voice=None, settings=None):
 
 
 @functools.cache
-def chime(kind):
-    """A short sound: rising when Claude needs you, settling when it's finished, one note otherwise."""
+def read_wav(source):
+    """(samples from -1 to 1 in mono, rate) from a plain .wav file."""
     import numpy as np
-    rate, notes = 24000, {"needs": (659, 988), "done": (784, 523)}.get(kind, (659,))
-    out = np.zeros(int(rate * (0.16 * len(notes) + 0.7)))
-    for i, hz in enumerate(notes):
-        t = np.arange(int(rate * 0.8)) / rate
-        note = (np.sin(2 * np.pi * hz * t) + 0.3 * np.sin(4 * np.pi * hz * t)) * np.exp(-6 * t) * np.minimum(t / 0.008, 1)
-        at = int(rate * 0.16 * i)
-        out[at:at + len(note)] += note[:len(out) - at]
-    out *= 0.35 / np.abs(out).max()
-    return to_wav(out, rate)
+    with wave.open(source if hasattr(source, "read") else str(source)) as f:
+        width, channels, rate, raw = f.getsampwidth(), f.getnchannels(), f.getframerate(), f.readframes(f.getnframes())
+    if width == 1:
+        audio = np.frombuffer(raw, np.uint8) / 128.0 - 1
+    else:  # put the bytes at the top of a 32-bit number, whatever the width
+        wide = np.zeros((len(raw) // width, 4), np.uint8)
+        wide[:, 4 - width:] = np.frombuffer(raw, np.uint8).reshape(-1, width)
+        audio = wide.reshape(-1).view("<i4") / 2.0 ** 31
+    return audio.reshape(-1, channels).mean(axis=1), rate
+
+
+def joined(first, second):
+    """Two clips as one, so nothing can come between them."""
+    import numpy as np
+    (a, rate), (b, other) = read_wav(io.BytesIO(first)), read_wav(io.BytesIO(second))
+    if rate != other:
+        a = np.interp(np.arange(int(len(a) * other / rate)) * rate / other, np.arange(len(a)), a)
+    return to_wav(np.concatenate([a, np.zeros(other // 10), b]), other)
 
 
 def to_wav(audio, rate):
@@ -308,8 +317,8 @@ def play(clip, stop=None):
         winmm.waveOutClose(device)
 
 
-def speak(text, voice=None, settings=None, stop=None):
-    """Play sentence by sentence, preparing the next one while the current one plays."""
+def speak(text, voice=None, settings=None, stop=None, before=None):
+    """Play sentence by sentence, preparing the next one while the current one plays. before is a chime to open with."""
     clips, settings = queue.Queue(), settings or load()
     voice = voice or voices_of(settings)[0]
 
@@ -332,6 +341,8 @@ def speak(text, voice=None, settings=None, stop=None):
         if first:
             logging.getLogger("shoulder_tap").info("first sound after %.1fs", time.monotonic() - began)
             first = False
+            if before:
+                clip = joined(before, clip)
         play(clip, stop)
         if stop and stop.is_set():
             break

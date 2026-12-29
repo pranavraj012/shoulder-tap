@@ -36,6 +36,9 @@ DEFAULTS = {
     "style": "secretary",
     "before_style": {},  # what tap style undo goes back to
     "detail": "full",  # or "short", or "chime"
+    "chime_on": True,  # a short sound before it speaks
+    "chime": {"needs": "wooden", "done": "wooden", "recap": "wooden", "message": "wooden"},  # or "off"
+    "chime_volume": 100,
     "voices_here": {},  # folder -> voice or voices
     "pronounce": {},
 }

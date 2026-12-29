@@ -150,6 +150,16 @@ A style sets the voice, speed and wording. You start with the secretary. `tap st
 
 **Share yours:** `tap style save my-style` makes a small file without your name in it. A friend uses it with `tap style my-style.json`.
 
+**The chime before it speaks:** a short sound, so you don't miss the first word. It goes up when Claude needs you and down when it has finished. `tap chime` shows the choices, and `tap chime off` turns it off.
+
+| You want | Run |
+|---|---|
+| To hear one | `tap chime test glow` |
+| To use it for everything | `tap chime glow` |
+| A different one for finished tasks | `tap chime done glow` |
+| Your own sound (a `.wav`, up to 3 seconds) | `tap chime "C:\Sounds\ding.wav"` |
+| It quieter | `tap chime volume 60` |
+
 **Too chatty?** `tap detail short` keeps it to one line, and `tap detail chime` to a sound. `tap again` gives you the whole message either way.
 
 ## Make it yours

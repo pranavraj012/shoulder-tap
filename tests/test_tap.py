@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from shoulder_tap import cli, events, hooks, manners, speech, store, styles, voices, watcher
+from shoulder_tap import chimes, cli, events, hooks, manners, speech, store, styles, voices, watcher
 
 
 @pytest.fixture(autouse=True)
@@ -17,7 +17,7 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(manners, "HUSH", tmp_path / "data/hush")
     said = []
     monkeypatch.setattr(speech, "play", lambda clip, stop=None: None)
-    monkeypatch.setattr(speech, "speak", lambda text, voice=None, settings=None: said.append((voice, text)))
+    monkeypatch.setattr(speech, "speak", lambda text, voice=None, settings=None, before=None: said.append((voice, text)))
     return said
 
 
@@ -403,7 +403,8 @@ def test_detail():
     assert speech.shorten("done", "Boss, done.", "The tests pass.") == "Boss, done."
     cli.cmd_detail(["short"])
     assert store.load()["detail"] == "short"
-    assert len({speech.chime(k) for k in ("needs", "done", "recap")}) == 3
+    off = store.load() | {"chime_on": False}
+    assert len({chimes.alone(k, off) for k in ("needs", "done", "recap")}) == 3  # the sound is all there is here
 
 
 def test_subfolders_are_called_after_their_project(tmp_path):
@@ -463,3 +464,60 @@ def test_name_only_toggle(sandbox):
     cli.cmd_name(["only"])
     cli.cmd_name(["off"])
     assert store.names_of(store.load()) == ["sir"]
+
+
+def test_chime_choices():
+    seconds = lambda c: len(speech.read_wav(io.BytesIO(c))[0]) / 24000
+    s = store.load()
+    for name in chimes.SOUNDS:
+        clips = [chimes.clip(name, k, s) for k in ("needs", "done", "recap")]
+        assert clips[0] != clips[1] and all(0.2 < seconds(c) < 1.1 for c in clips), name
+    cli.cmd_chime(["glow"])
+    cli.cmd_chime(["finished", "bell"])
+    cli.cmd_chime(["recaps", "off"])
+    s = store.load()
+    assert [chimes.chosen(s, k) for k in chimes.KINDS] == ["glow", "bell", "off", "glow"]
+    assert chimes.before("recap", s) is None and chimes.before("needs", s)
+    cli.cmd_chime(["off"])
+    assert chimes.before("needs", store.load()) is None
+    cli.cmd_chime(["on"])
+    assert chimes.chosen(store.load(), "done") == "bell"  # off keeps your choices
+    before = chimes.before("needs", store.load())
+    cli.cmd_chime(["volume", "50"])
+    peak = lambda c: abs(speech.read_wav(io.BytesIO(c))[0]).max()
+    assert peak(chimes.before("needs", store.load())) == pytest.approx(peak(before) / 2, rel=0.01)
+    for bad in (["gong"], ["needs"], ["glow", "bell"], ["volume", "5"], ["volume"], ["missing.wav"], ["test", "gong"]):
+        with pytest.raises(store.UserError):
+            cli.cmd_chime(bad)
+
+
+@pytest.mark.parametrize("width, channels, rate", [(1, 1, 8000), (2, 2, 44100), (3, 2, 48000), (4, 1, 24000)])
+def test_your_own_chime(tmp_path, width, channels, rate):
+    import wave
+    import numpy as np
+    wavy = np.repeat(np.sin(np.arange(rate) * 2 * np.pi * 440 / rate) * 0.5, channels)
+    raw = ((wavy + 1) * 127).astype(np.uint8).tobytes() if width == 1 else (wavy * 2**31).astype("<i4").view(np.uint8).reshape(-1, 4)[:, 4 - width:].tobytes()
+    def write(path, sound):
+        with wave.open(str(path), "wb") as f:
+            f.setnchannels(channels), f.setsampwidth(width), f.setframerate(rate), f.writeframes(sound)
+    f = tmp_path / "My Ding!.wav"
+    write(f, raw)
+    cli.cmd_chime(["needs", str(f)])
+    f.unlink()  # it keeps its own copy
+    s = store.load()
+    assert chimes.chosen(s, "needs") == "my-my-ding"
+    audio, _ = speech.read_wav(io.BytesIO(chimes.before("needs", s)))
+    assert len(audio) == pytest.approx(24000, abs=5)
+    assert np.abs(np.fft.rfft(audio)).argmax() == pytest.approx(440, abs=2)  # still the same note
+    write(tmp_path / "long.wav", raw * 4)
+    (tmp_path / "fake.wav").write_bytes(b"not a sound")
+    for bad in ("long.wav", "fake.wav"):
+        with pytest.raises(store.UserError):
+            cli.cmd_chime([str(tmp_path / bad)])
+
+
+def test_chime_and_voice_are_one_clip():
+    import numpy as np
+    a, b = speech.to_wav(np.full(2400, 0.5), 24000), speech.to_wav(np.full(4800, 0.25), 24000)
+    audio, rate = speech.read_wav(io.BytesIO(speech.joined(a, b)))
+    assert rate == 24000 and len(audio) == 2400 + 2400 + 4800 and audio[0] > 0.4 and audio[3000] == 0 and 0.2 < audio[-1] < 0.3

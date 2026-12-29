@@ -9,9 +9,9 @@ from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from . import events, hooks
+from . import chimes, events, hooks
 from .manners import Interruptible, on_a_call, quiet_reason
-from .speech import chime, common_lines, compose_event, compose_recap, play, prepare_one, shorten, speak, synthesize
+from .speech import common_lines, compose_event, compose_recap, play, prepare_one, shorten, speak, synthesize
 from .store import CLAUDE, DATA, LOG, UserError, load, voices_of
 
 LOCK, PID = DATA / "watcher.lock", events.PID
@@ -218,9 +218,9 @@ def watch(stay=False):
                 log.info("chime" if detail == "chime" else f"speaking as {voice}")  # never what it says
                 with Interruptible(settings["hotkey"]) as stop:
                     if detail == "chime":
-                        play(chime(say.kind), stop)
+                        play(chimes.alone(say.kind, settings), stop)
                     else:
-                        speak(text, voice, settings, stop)
+                        speak(text, voice, settings, stop, None if say.asked else chimes.before(say.kind, settings))
                 if stop.is_set():
                     log.info("told to stop")
             if not due and tail.folders:

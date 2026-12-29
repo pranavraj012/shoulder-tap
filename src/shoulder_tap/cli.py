@@ -1,7 +1,7 @@
 """The `tap` command."""
 import os, random, shutil, subprocess, sys, time, uuid
 
-from . import events, hooks, manners, speech, styles, ui, watcher
+from . import chimes, events, hooks, manners, speech, store, styles, ui, watcher
 from .store import CLAUDE, DATA, DEFAULTS, LOG, UserError, for_folder, load, names_of, save, voices_of
 from .voices import VOICES, find, name_of
 
@@ -274,9 +274,9 @@ def demo(kind):
     settings, folder = load(), os.getcwd()
     said = speech.compose_event({"kind": kind, "cwd": folder, "message": "The tests are passing." if kind == "done" else ""})
     if settings["detail"] == "chime":
-        speech.play(speech.chime(kind))
+        speech.play(chimes.alone(kind, settings))
     else:
-        speech.speak(said[0] if settings["detail"] == "short" else " ".join(said).strip(), voices_of(settings, folder)[0], settings)
+        speech.speak(said[0] if settings["detail"] == "short" else " ".join(said).strip(), voices_of(settings, folder)[0], settings, before=chimes.before(kind, settings))
 
 
 def cmd_needs(args):
@@ -394,9 +394,50 @@ def cmd_detail(args):
     if args == ["chime"]:
         for kind, label in (("needs", "Claude needs you"), ("done", "Claude finished"), ("recap", "Anything else")):
             ui.console.print(f"  [dim]{label}[/]")
-            speech.play(speech.chime(kind))
+            speech.play(chimes.alone(kind, load()))
     else:
         demo("done")
+
+
+def hear_chime(settings, kinds=("needs", "done")):
+    for kind in kinds:
+        ui.console.print(f"  [dim]{chimes.KINDS[kind]}[/]")
+        if sound := chimes.before(kind, settings):
+            speech.play(sound)
+
+
+def cmd_chime(args):
+    settings = load()
+    if not args:
+        ui.chimes(settings)
+    elif args in (["on"], ["off"]):
+        settings = save(chime_on=args == ["on"])
+        ui.ok("You'll hear a short sound before it speaks" if args == ["on"] else "No sound before it speaks. Your choices are kept for tap chime on")
+        if args == ["on"]:
+            hear_chime(settings)
+    elif args[0] == "volume":
+        try:
+            volume = int(args[1].rstrip("%"))
+            if len(args) != 2 or not 10 <= volume <= 300:
+                raise ValueError
+        except (IndexError, ValueError):
+            raise UserError(f"The volume is {settings['chime_volume']}. Choose from 10 to 300, such as: tap chime volume 60")
+        settings = save(chime_volume=volume)
+        ui.ok(f"Chime volume {volume}")
+        hear_chime(settings | {"chime_on": True}, ("needs",))
+    elif args[0] == "test":
+        name = chimes.find(args[1]) if len(args) == 2 else ""
+        hear_chime(settings | {"chime_on": True} | ({"chime": dict.fromkeys(chimes.KINDS, name)} if name else {}))
+    else:
+        kind = chimes.ALIASES.get(args[0].lower(), args[0].lower())
+        only = kind in chimes.KINDS
+        if len(args) != 1 + only:
+            raise UserError("Choose one sound for everything: tap chime glow\nOr for one kind of message: tap chime done glow\nKinds: needs, done, recaps, messages")
+        name = chimes.find(args[-1])
+        kinds = [kind] if only else list(chimes.KINDS)
+        settings = save(chime=store.DEFAULTS["chime"] | settings["chime"] | dict.fromkeys(kinds, name), chime_on=True)
+        ui.ok(("No sound" if name == "off" else name) + (f" for: {chimes.KINDS[kind]}" if only else " for everything"))
+        hear_chime(settings, kinds if only else ("needs", "done"))
 
 
 def hear_style(settings):
