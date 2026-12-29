@@ -842,3 +842,12 @@ def test_bubble_background_and_animation():
             assert background == panel and min(bubble.contrast(panel, c) for c in (ink, dim)) >= 4.5 and bubble.contrast(panel, accent) >= 3
     cli.cmd_bubble(["background", "light"])
     assert bubble.appearance(store.load())[1:4] == bubble.THEMES["light"]
+
+
+def test_customize_page_is_complete(tmp_path):
+    from pathlib import Path
+    page = (Path(__file__).parents[1] / "docs/customize.md").read_text(encoding="utf-8")
+    assert set(re.findall(r"^\| `(\w+)` \|.*\|.*\|.*\|$", page.split("## Every setting")[1], re.M)) == set(store.DEFAULTS)
+    assert all(f"`{name}`" in page for name in (*chimes.SOUNDS, *bubble.PLACES, *bubble.SIZES, *bubble.MOTIONS)) and all(c in page for c in bubble.COLORS)
+    (tmp_path / "example.json").write_text(re.search(r"```json\n(.*?)```", page, re.S)[1], encoding="utf-8")
+    assert set(styles.find(str(tmp_path / "example.json"))[1]) == set(styles.PARTS)

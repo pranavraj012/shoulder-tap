@@ -8,11 +8,10 @@ Commands are written as you'd type them in a normal terminal. In Claude Code, pu
 - [Full-screen games and films](#full-screen-games-and-films)
 - [Reply by voice](#reply-by-voice)
 - [Several projects at once](#several-projects-at-once)
-- [Voices](#voices)
-- [Personality](#personality)
-- [Names and pronunciation](#names-and-pronunciation)
 - [Use it with anything](#use-it-with-anything)
 - [Using Claude Code from your phone](#using-claude-code-from-your-phone)
+
+**Voices, names, styles, chimes and colors** have their own page: [customize it](customize.md).
 
 **Prefer a menu?** `tap settings`, in a normal terminal, changes most of this in one place.
 
@@ -49,19 +48,9 @@ Quiet hours and waiting for calls are off unless you turn them on. If another ap
 
 `tap bubble on` shows the words in a small window while it talks. Click the × to close it, or anywhere else on it to go to Claude's window. It never takes your typing, and stays hidden while anything is full screen. If you share your screen, others can see it.
 
-| You want | Run |
-|---|---|
-| It somewhere else | `tap bubble top-right` |
-| It bigger or smaller | `tap bubble large`, `tap bubble small` |
-| It light, or matching Windows | `tap bubble light`, `tap bubble auto` |
-| Another color | `tap bubble color teal`, or your own: `tap bubble color "#3366ff"` |
-| Another background | `tap bubble background "#14213d"` |
-| Another animation | `tap bubble wave`. Also `bars`, `dots`, `ring` or `none` |
-| Several changes at once | `tap bubble top-right large light wave` |
+Place, size, colors and animation are all up to you: [how the bubble looks](customize.md#how-the-bubble-looks).
 
-With your own background, the words turn light or dark by themselves so you can always read them.
-
-<img src="bubbles.png" width="640" alt="Five bubbles: bars in coral, a teal wave on navy, gold dots, a pink ring on a light background, and one with no animation">
+<img src="bubbles.png" width="480" alt="Five bubbles with different colors and animations">
 
 ## Full-screen games and films
 
@@ -93,58 +82,6 @@ It always says which project it means, using the project's folder name, even whe
 - `tap here emma` gives it its own voice, so you know which one it is straight away.
 
 Run both inside the project's folder.
-
-## Voices
-
-| You want | Run |
-|---|---|
-| A different voice | `tap puck` |
-| Two voices taking turns | `tap heart puck` |
-| To hear some first | `tap preview emma george` |
-| Faster speech | `tap speed 1.2` |
-
-<img src="voices.svg" width="640" alt="Table of 29 voices with accent and quality grade">
-
-Eponine is an optional extra, because it needs about 800 MB more:
-
-```powershell
-uv tool install --reinstall "shoulder-tap[pocket] @ https://github.com/pranavraj012/shoulder-tap/archive/refs/heads/main.zip"
-```
-
-## Personality
-
-A style sets the voice, speed and wording. You start with the secretary. `tap style test butler` lets you hear one, `tap style butler` uses it, and `tap style undo` goes back.
-
-**Share yours:** `tap style save my-style` makes a small file without your name in it. A friend uses it with `tap style my-style.json`.
-
-### The chime
-
-A short sound plays before it speaks, so you don't miss the first word. It goes up when Claude needs you and down when it has finished. `tap chime` shows the choices, and `tap chime off` turns it off.
-
-| You want | Run |
-|---|---|
-| To hear one | `tap chime test glow` |
-| To use it for everything | `tap chime glow` |
-| A different one for finished tasks | `tap chime done glow` |
-| Your own sound (a `.wav`, up to 3 seconds) | `tap chime "C:\Sounds\ding.wav"` |
-| It quieter | `tap chime volume 60` |
-
-## Names and pronunciation
-
-| You want | Run |
-|---|---|
-| To be called something else | `tap callme boss chief sir` (they take turns) |
-| It to use your name | `tap name Siobhan` |
-| Only your name, or titles too | `tap name only`, `tap name mix` |
-| Your name said properly | `tap name Siobhan shi-VAWN` |
-| A project called something else | `tap project "Pizza Tracker"`, in its folder |
-| A project's name said properly | `tap project Drowsea DROW-zee`, in its folder |
-| Another word said properly | `tap pronounce nginx engine-x` |
-| Your own greeting | `tap greetings add "Hey {you}, news on {project}."` |
-
-**Spelling out a sound:** split it into syllables with hyphens and put the stressed one in capitals, like `shi-VAWN`. If you know IPA, `/ʃɪˈvɔːn/` works too.
-
-A sound you set once works everywhere: every folder, every session and every voice.
 
 ## Use it with anything
 

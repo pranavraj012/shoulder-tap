@@ -77,8 +77,8 @@ Then these are the ones worth remembering:
 
 ## What else it can do
 
-- **[A personality](docs/guide.md#personality).** A butler, mission control, a newsreader. `tap style` shows them.
-- **[Your name, said properly](docs/guide.md#names-and-pronunciation).** `tap name Siobhan shi-VAWN`. It works for projects too.
+- **[A personality](docs/customize.md#personality).** A butler, mission control, a newsreader. `tap style` shows them.
+- **[Your name, said properly](docs/customize.md#names-and-pronunciation).** `tap name Siobhan shi-VAWN`. It works for projects too.
 - **[A voice for each project](docs/guide.md#several-projects-at-once).** `tap here emma`, inside its folder.
 - **[A small window with the words](docs/guide.md#the-bubble).** It also shows what you missed during a full-screen game or film.
 - **[Replying by voice](docs/guide.md#reply-by-voice).** Hold a key, talk, let go. Off unless you turn it on, and the one thing that sends anything out: your voice, to Anthropic.
@@ -91,7 +91,9 @@ Then these are the ones worth remembering:
 
 | | |
 |---|---|
-| [Guide](docs/guide.md) | Everything it can do, with examples |
+| [Guide](docs/guide.md) | How to use it, with examples |
+| [Customize it](docs/customize.md) | Voices, names, styles, chimes, colors, and every setting |
+| [Everything it has](docs/features.md) | The whole list on one page |
 | [Every command](docs/commands.md) | The full list. Also `tap help`, or `tap speed --help` for one |
 | [When something's wrong](docs/troubleshooting.md) | It's silent, it missed something, the key doesn't work |
 | [What it can see](docs/privacy.md) | Exactly what it looks at, why, and how to turn each part off |

@@ -36,7 +36,7 @@ It stays away while anything is full screen, and shows what you missed afterward
 
 ## It says a word wrong
 
-`tap pronounce nginx engine-x`. See [spelling out a sound](guide.md#names-and-pronunciation).
+`tap pronounce nginx engine-x`. See [spelling out a sound](customize.md#names-and-pronunciation).
 
 ## `tap` isn't found
 
