@@ -14,9 +14,11 @@ DEFAULTS = {
     "look": True,  # stay quiet if Claude's window is at the front
     "projects": {},  # folder -> what to call it
     "mute_until": 0,
+    "muted_here": {},  # folder -> when its mute ends
     "quiet": [],  # such as ["23:00", "08:00"]
     "calls": False,  # hold messages while the microphone is in use
     "hotkey": "ctrl+alt+x",  # stops it mid-sentence
+    "again_key": "",  # repeats the last message; off until you choose one
     "wait": False,  # hold recaps until you are back at the PC
     "call_me": ["boss"],  # several take turns
     "name": "",  # joins the turns when set
@@ -44,6 +46,8 @@ DEFAULTS = {
     "bubble_size": "normal",
     "bubble_theme": "dark",  # or "light", "auto" to match Windows, or a background like "#14213d"
     "bubble_color": "coral",  # a name from bubble.py, or something like "#3366ff"
+    "bubble_by_project": True,  # a color for each project, starting with bubble_color
+    "colors_here": {},  # folder -> a color you chose for that project
     "bubble_motion": "bars",  # what moves with the voice: see MOTIONS in bubble.py
     "bubble_catch_up": True,  # after full screen, show what was said meanwhile
     "talk": False,  # hold a key to reply, using Claude Code's own dictation

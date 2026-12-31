@@ -9,8 +9,8 @@ from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from . import chimes, events, hooks
-from .bubble import Bubble, Missed, full_screen
+from . import chimes, events, hooks, manners
+from .bubble import Bubble, Missed, color_for, full_screen
 from .manners import Interruptible, on_a_call, quiet_reason
 from .speech import common_lines, compose_event, compose_recap, play, prepare_one, project_name, shorten, speak, synthesize
 from .store import CLAUDE, DATA, LOG, UserError, load, voices_of
@@ -195,22 +195,31 @@ def watch(stay=False):
     except Exception:
         log.exception("could not load the voice")
     missed = Missed()
+    again = manners.AgainKey()
     inbox, turn, misses, check = Inbox(), 0, 0, time.monotonic() + 60
     last = Say("message", "Nothing to repeat yet.")  # for tap again; kept in memory only
     while True:
+        repeat = again.pressed.is_set()
+        again.pressed.clear()
         try:
             settings = load()
+            again.use(settings["again_key"])
             messages = [(Say("recap", *compose_recap(text, cwd), cwd, typed, session_pid(session) if settings["bubble"] else 0), cwd, typed) for text, cwd, typed, session in tail.poll() if typed or settings["recaps"]]
             for note in events.collect():
                 if note["kind"] == "again":
                     messages.append((last._replace(asked=True), "again", True))
                 else:
                     messages.append((Say(note["kind"], *compose_event(note), note["cwd"], pid=note.get("pid", 0)), note.get("key", note["cwd"]), False))
+            if repeat:
+                messages.append((last._replace(asked=True), "again", True))
             waiting = len(inbox.held)
             due = inbox.due(messages, should_hold(settings)) if messages or inbox.held else []
             if len(inbox.held) > waiting:
                 log.info("holding a message for later")
             for say, key in due:
+                if not say.asked and manners.mutes(settings, say.folder):
+                    log.info("kept quiet: project muted")
+                    continue  # and tap again keeps to the projects you do want to hear
                 last = say
                 if key != "again" and (reason := quiet_reason(settings)):
                     log.info("kept quiet: %s", reason)
@@ -222,13 +231,18 @@ def watch(stay=False):
                 text = shorten(say.kind, say.opening, say.rest) if detail == "short" else f"{say.opening} {say.rest}".strip()
                 hidden = settings["bubble"] and settings["bubble_catch_up"] and not say.asked and full_screen()
                 log.info("chime" if detail == "chime" else f"speaking as {voice}")  # never what it says
-                with Interruptible(settings["hotkey"]) as stop, Bubble(settings, project_name(say.folder) if say.folder else "", name_of(voice), say.pid) as bubble:
+                look = settings
+                if settings["bubble"]:  # a script's message can come from any folder, so it doesn't use up a color
+                    look = settings | {"bubble_color": color_for(settings, say.folder, remember=say.kind != "message")}
+                with Interruptible(settings["hotkey"]) as stop, Bubble(look, project_name(say.folder) if say.folder else "", name_of(voice), say.pid) as bubble:
                     if detail == "chime":
                         bubble.linger = 5  # there's no voice, so leave time to read it
                         bubble.say(shorten(say.kind, say.opening, say.rest))
                         play(chimes.alone(say.kind, settings), stop)
                     else:
                         speak(text, voice, settings, stop, None if say.asked else chimes.before(say.kind, settings), bubble.say)
+                if key == "again":
+                    again.pressed.clear()  # pressed twice while waiting for the voice; once is enough
                 if stop.is_set():
                     log.info("told to stop")
                 elif hidden:  # stopping it means you heard it
@@ -247,7 +261,7 @@ def watch(stay=False):
                 log.info("Claude Code is closed, stopping")
                 break
             check = time.monotonic() + 60
-        time.sleep(POLL_SECONDS)
+        again.pressed.wait(POLL_SECONDS)
     PID.unlink(missing_ok=True)
 
 

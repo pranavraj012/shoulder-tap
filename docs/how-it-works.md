@@ -27,7 +27,7 @@ tap send, tap run ─────────────> a note ────�
 | `watcher.py` | The background program |
 | `speech.py`, `voices.py`, `chimes.py`, `styles.py` | What it says, and how it sounds |
 | `bubble.py`, `talk.py` | The small window, and replying by voice |
-| `manners.py` | Mute, quiet hours, calls and the stop key |
+| `manners.py` | Mute, quiet hours, calls, and the stop and again keys |
 | `store.py` | Settings, and where everything is saved |
 
 Settings, voices and the log are in `%LOCALAPPDATA%\shoulder-tap`. Hooks go in Claude Code's `settings.json` when you turn on `needs`, `done` or `autostart`, and come out when you turn them off.

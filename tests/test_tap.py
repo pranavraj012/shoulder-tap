@@ -1,4 +1,4 @@
-import io, json, re, sys, uuid
+import io, json, re, sys, time, uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -348,6 +348,129 @@ def test_taken_hotkey_is_swapped(monkeypatch):
         cli.cmd_hotkey(["ctrl+alt+x"])
 
 
+def test_choosing_the_again_key(monkeypatch):
+    monkeypatch.setattr(manners, "hotkey_free", lambda k: k == "ctrl+alt+r")
+    monkeypatch.setattr(watcher, "running", lambda: False)
+    assert store.load()["again_key"] == ""  # it takes a key all the time, so only if you ask
+    cli.cmd_hotkey(["again", "Ctrl", "+", "Alt", "+", "R"])
+    assert store.load()["again_key"] == "ctrl+alt+r" and store.load()["hotkey"] == "ctrl+alt+x"
+    for bad in (["alt+ctrl+r"], ["again", "alt+ctrl+x"], ["again", "ctrl+alt+j"], ["again", "r"], ["again"]):  # the same key twice, taken, not a combination, nothing
+        with pytest.raises(store.UserError):
+            cli.cmd_hotkey(bad)
+    monkeypatch.setattr(manners, "hotkey_free", lambda k: False)
+    monkeypatch.setattr(watcher, "running", lambda: True)
+    cli.cmd_hotkey(["again", "ctrl+alt+r"])  # taken, but by us
+    cli.cmd_hotkey(["again", "off"])
+    assert store.load()["again_key"] == "" and store.load()["hotkey"] == "ctrl+alt+x"
+
+
+def wait_for(what):
+    end = time.monotonic() + 5
+    while not what() and time.monotonic() < end:
+        time.sleep(0.01)
+    return what()
+
+
+def test_the_again_key_is_held_and_let_go(monkeypatch):
+    calls, taken, presses = [], [True], []
+
+    class User:
+        def RegisterHotKey(self, window, number, modifiers, key):
+            calls.append(("take", key))
+            return not (taken and taken.pop())
+
+        def UnregisterHotKey(self, window, number):
+            calls.append(("let go",))
+
+        def PeekMessageW(self, *_):
+            return bool(presses and presses.pop())
+
+    monkeypatch.setattr(manners, "_user32", User)
+    monkeypatch.setattr(manners.AgainKey, "RETRY", 0.01)
+    again = manners.AgainKey()
+    again.use("")
+    again.use("banana")  # typed by hand into the settings file
+    assert not calls
+    again.use("ctrl+alt+r")
+    again.use("ctrl+alt+r")
+    assert wait_for(lambda: len(calls) == 2) and calls == [("take", 0x52)] * 2  # another app had it, then didn't
+    assert not again.pressed.is_set()
+    presses.append(True)
+    assert again.pressed.wait(5)
+    again.use("")
+    assert wait_for(lambda: calls[-1] == ("let go",))
+
+
+def watch_until_interrupted(monkeypatch, tmp_path, speak, recaps=()):
+    """Run the real loop, with a pretend voice, until speak raises KeyboardInterrupt."""
+    for name in ("LOCK", "LOG", "PID"):
+        monkeypatch.setattr(watcher, name, tmp_path / "data" / name.lower())
+    monkeypatch.setattr(watcher, "DATA", tmp_path / "data")
+    monkeypatch.setattr(watcher, "speak", speak)
+    monkeypatch.setattr(watcher, "synthesize", lambda *_: None)
+    monkeypatch.setattr(watcher, "prepare_one", lambda *_: None)
+    monkeypatch.setattr(watcher, "_full_speed", lambda: None)
+    monkeypatch.setattr(watcher, "Interruptible", lambda key: manners.Interruptible(""))
+    monkeypatch.setattr(watcher, "POLL_SECONDS", 0.01)
+    waiting = list(recaps)
+    monkeypatch.setattr(watcher, "Tail", lambda: type("T", (), {"root": "", "folders": [], "poll": lambda self: waiting.pop(0) if waiting else []})())
+    handlers = list(watcher.log.handlers)
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            watcher.watch()
+    finally:
+        for handler in set(watcher.log.handlers) - set(handlers):
+            watcher.log.removeHandler(handler)
+            handler.close()
+
+
+def test_a_muted_project_is_skipped(monkeypatch, tmp_path):
+    said, muted, other = [], str(tmp_path / "noisy"), str(tmp_path / "shop")
+    store.save(muted_here={store.os.path.normcase(muted): manners.FOREVER})
+
+    def speak(text, *_):
+        said.append(text)
+        if len(said) == 2:
+            events.leave({"kind": "again", "at": time.time()})
+        elif len(said) == 3:
+            raise KeyboardInterrupt
+
+    watch_until_interrupted(monkeypatch, tmp_path, speak, [
+        [("Typed.", muted, True, "")], [("Heard.", other, False, ""), ("Unheard.", muted, False, "")]])
+    assert "Typed." in said[0] and "Heard." in said[1] and said[2] == said[1]
+
+
+def test_the_again_key_repeats_once(monkeypatch, tmp_path, sandbox):
+    keys, said = [], sandbox
+
+    class Key(manners.AgainKey):
+        def __init__(self):
+            super().__init__()
+            keys.append(self)
+
+        def use(self, key):
+            self.key = key
+
+    def speak(text, *_):
+        said.append(text)
+        if len(said) == 1:
+            store.save(mute_until=manners.FOREVER)  # you asked for it, so a mute doesn't matter
+            keys[0].pressed.set()
+        elif len(said) == 2:
+            keys[0].pressed.set()  # pressed again before the voice started
+            events.leave({"kind": "message", "message": "Second", "at": time.time()})
+            store.save(mute_until=0)
+        else:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(manners, "AgainKey", Key)
+    collect = iter([[], [{"kind": "message", "message": "First", "cwd": "", "at": 0}]])
+    real = events.collect
+    monkeypatch.setattr(events, "collect", lambda: next(collect, None) or real())
+    watch_until_interrupted(monkeypatch, tmp_path, speak)
+    assert "First" in said[0] and said[1] == said[0] and "Second" in said[2]
+
+
 def test_common_lines_are_prepared_once(monkeypatch):
     made = []
     monkeypatch.setattr(speech, "synthesize", lambda text, voice, settings: made.append(text) or b"clip")
@@ -399,6 +522,35 @@ def test_voice_for_a_folder(tmp_path, monkeypatch):
     assert {v for _, v in speech.common_lines(["done"], [str(tmp_path / "app")], s)} == {"bf_emma"}
     cli.cmd_here(["off"])
     assert store.load()["voices_here"] == {}
+
+
+def test_muting_one_project(tmp_path, monkeypatch, capsys):
+    app = tmp_path / "App"
+    (app / "src").mkdir(parents=True)
+    (app / ".git").mkdir()
+    quiet = lambda path, now=None: bool(manners.mutes(store.load(), str(path), now))
+    monkeypatch.chdir(app)
+    cli.cmd_mute(["here"])
+    assert quiet(app) and quiet(app / "src") and quiet(str(app).upper()) and quiet(str(app) + "\\")
+    assert not quiet(tmp_path) and not quiet(tmp_path / "app2") and not quiet("")
+    assert not manners.quiet_reason(store.load())  # everything else carries on
+    monkeypatch.chdir(app / "src")
+    cli.cmd_mute(["here", "1h"])
+    assert "src is muted" in capsys.readouterr().out  # not the whole project
+    assert quiet(app / "src", time.time() + 7200)  # the hour is over, but the project's own mute isn't
+    capsys.readouterr()
+    cli.cmd_unmute([])
+    assert quiet(app) and "Still muted" in capsys.readouterr().out
+    cli.cmd_unmute(["here"])  # from a folder inside it
+    assert "App" in capsys.readouterr().out
+    assert store.load()["muted_here"] == {}
+    cli.cmd_mute(["here", "30m"])
+    assert quiet(app / "src") and not quiet(app / "src", time.time() + 1801) and not quiet(app)
+    cli.cmd_mute(["here", "off"])
+    assert not quiet(app / "src")
+    for bad in (cli.cmd_mute, ["here", "banana"]), (cli.cmd_unmute, ["banana"]):
+        with pytest.raises(store.UserError):
+            bad[0](bad[1])
 
 
 def test_detail():
@@ -825,6 +977,76 @@ def test_links_in_the_docs_work():
                 continue
             path = (page.parent / target).resolve() if target else page
             assert path.exists() and (not anchor or anchor in anchors(path)), f"{page.name}: {target}#{anchor}"
+
+
+def test_each_project_has_a_color(tmp_path, monkeypatch, capsys):
+    names = [f"p{n}" for n in range(9)]
+    for name in names:
+        (tmp_path / name / "src").mkdir(parents=True)
+        (tmp_path / name / ".git").mkdir()
+    clock = iter(range(1, 1000))
+    monkeypatch.setattr(bubble.time, "time", lambda: float(next(clock)))
+    color = lambda name, remember=True: bubble.color_for(store.load(), str(tmp_path / name), remember)
+
+    assert color("p0", False) == "coral" and not (store.DATA / "colors.json").exists()  # only looking
+    assert [color(n) for n in names[:7]] == list(bubble.COLORS)  # your usual one first, then all the others
+    assert color("p1/src") == color("P1", False) == "teal"  # anywhere inside it
+    assert color(r"p1\.claude\worktrees\fix") == "teal"
+    assert color("p0") == "coral"
+    assert color("p7") == "blue" and color("p2") == "blue"  # none left: shares with the one quiet the longest
+    assert bubble.color_for(store.load(), "") == "coral"
+
+    store.save(bubble_color="teal")  # your usual one changes, and whoever had that color moves
+    assert color("p0") == "teal" and color("p1") == "coral"
+    store.save(bubble_color="#3366ff")
+    assert color("p0") == "#3366ff" and color("p1") == "coral"
+    store.save(bubble_color="coral", bubble_theme="#555555")  # some would vanish into the background
+    ink = bubble.appearance(store.load())[2]
+    picked = {color(n) for n in names} - {"coral"}
+    assert 0 < len(picked) < 6 and all(bubble.appearance(store.load() | {"bubble_color": c})[4] != ink for c in picked)
+
+    (store.DATA / "colors.json").write_text('{"half": ')
+    store.save(bubble_theme="dark")
+    assert color("p3") == "coral"  # a damaged file only means starting over
+    assert color("p4") == "teal"
+
+    monkeypatch.chdir(tmp_path / "p4" / "src")
+    cli.cmd_bubble(["color", "gold"])
+    assert "has its own color, teal" in capsys.readouterr().out
+    cli.cmd_bubble(["color", "here", "pink"])
+    assert color("p4") == "pink" and color("p3") == "gold" and color("p5") == "coral"
+    cli.cmd_bubble(["color", "same"])
+    assert {color(n) for n in names} == {"gold"}
+    cli.cmd_bubble(["color", "here", "#3366FF"])
+    assert color("p4") == "#3366ff" and color("p3") == "gold"  # one you chose still counts
+    cli.cmd_bubble(["color", "here", "off"])
+    cli.cmd_bubble(["color", "each"])
+    assert color("p4") == "teal" and store.load()["colors_here"] == {}
+    for bad in (["color", "here"], ["color", "here", "mauve"], ["color", "here", "teal", "now"], ["color", "same", "now"]):
+        with pytest.raises(store.UserError):
+            cli.cmd_bubble(bad)
+
+
+def test_the_bubble_gets_the_projects_color(tmp_path, monkeypatch):
+    store.save(bubble=True)
+    shown, real = [], watcher.Bubble
+
+    class Window(real):
+        def __init__(self, look, *rest):
+            super().__init__(look | {"bubble": False}, *rest)
+            shown.append((rest[0], look["bubble_color"]))
+
+    def speak(*_):
+        if len(shown) == 4:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(watcher, "Bubble", Window)
+    first, second = str(tmp_path / "one"), str(tmp_path / "two")
+    note = lambda folder: ("Hi.", folder, False, "")
+    waiting = iter([[], [{"kind": "message", "message": "Hi", "cwd": str(tmp_path / "scripts"), "at": 0}]])
+    monkeypatch.setattr(events, "collect", lambda: next(waiting, []))
+    watch_until_interrupted(monkeypatch, tmp_path, speak, [[], [], [], [note(first)], [note(second)], [note(first)]])
+    assert shown == [("scripts", "coral"), ("one", "coral"), ("two", "teal"), ("one", "coral")]
 
 
 def test_bubble_background_and_animation():

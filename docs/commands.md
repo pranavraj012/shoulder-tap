@@ -112,7 +112,7 @@ Repeats the last message, even one you missed while it was muted.
 |---|---|
 | `tap again` |  |
 
-It remembers one message, until it's turned off.
+It remembers one message, until it's turned off. To do it with a key, even in a game: tap hotkey again ctrl+alt+r
 
 ### tap mute
 
@@ -122,9 +122,11 @@ Silence for a while.
 |---|---|
 | `tap mute 1h` | Or 30m, or 1h30m |
 | `tap mute` | Until you run tap unmute |
+| `tap mute here` | Only the project you're in |
+| `tap mute here 1h` |  |
 | `tap mute off` | The same as tap unmute |
 
-It doesn't save up what you missed, but tap again gives you the last message.
+It doesn't save up what you missed, but tap again gives you the last message. tap mute here covers the folder you're in and the folders inside it, and lasts even if you restart tap. A /recap you type there is still read, and tap again skips what that project would have said.
 
 ### tap quiet
 
@@ -151,15 +153,17 @@ A call means any app is using your microphone, so game voice chat counts too. It
 
 ### tap hotkey
 
-The key that stops it mid-sentence, from any app.
+The key that stops it mid-sentence, and one that repeats the last message. Both work from any app.
 
 | Type | |
 |---|---|
-| `tap hotkey ctrl+shift+f9` |  |
+| `tap hotkey ctrl+shift+f9` | Stops it |
 | `tap hotkey pause` |  |
 | `tap hotkey off` |  |
+| `tap hotkey again ctrl+alt+r` | Repeats the last message. Off unless you set it |
+| `tap hotkey again off` |  |
 
-Normally ctrl+alt+x. It's only taken while something is being said, so it works as usual in other apps the rest of the time.
+The stop key is normally ctrl+alt+x. It's only taken while something is being said, so it works as usual in other apps the rest of the time. The again key is taken for as long as tap is on. A few games keep every key to themselves, and neither works there.
 
 ## Personality
 
@@ -202,13 +206,15 @@ Shows what it's saying in a small window. Off unless you turn it on.
 | `tap bubble large` | Or small, normal |
 | `tap bubble light` | Or dark, or auto to match Windows |
 | `tap bubble color teal` | Or your own, like "#3366ff" |
+| `tap bubble color here teal` | Only the project you're in. off goes back to an automatic one |
+| `tap bubble color same` | One color for every project. tap bubble color each undoes it |
 | `tap bubble background "#14213d"` | Your own background. The words stay readable |
 | `tap bubble wave` | What moves with the voice: bars, wave, dots, ring or none |
 | `tap bubble top large light wave` | Several at once |
 | `tap bubble catchup off` | Don't show what you missed during full screen |
 | `tap bubble off` |  |
 
-Click the × to close it, which also stops it talking. Click anywhere else on it to go to Claude's window. It never takes your typing, and stays hidden while anything is full screen. You still hear it then, and the bubble shows what was said once you're back. If you share your screen, others can see it.
+Each project gets its own color, starting with your usual one, and keeps it. Click the × to close it, which also stops it talking. Click anywhere else on it to go to Claude's window. It never takes your typing, and stays hidden while anything is full screen. You still hear it then, and the bubble shows what was said once you're back. If you share your screen, others can see it.
 
 ### tap talk
 
@@ -468,6 +474,7 @@ Ends a mute.
 | Type | |
 |---|---|
 | `tap unmute` |  |
+| `tap unmute here` | Only for the project you're in |
 
 ### tap test
 

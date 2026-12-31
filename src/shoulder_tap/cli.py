@@ -67,12 +67,16 @@ def cmd_start(args):
     stay = "--stay" in args
     if stay:
         watcher.stop()  # it may be running without --stay
-    fresh, settings = watcher.start(stay), load()
+    settings = load()
+    taken = [] if quiet or watcher.running() else [k for k in (settings["hotkey"], settings["again_key"]) if k and not manners.hotkey_free(k)]
+    fresh = watcher.start(stay)
     if not quiet:
         until = "On until you run tap stop, even without Claude Code open" if stay else "On until you run tap stop or close Claude Code"
         ui.ok(until if fresh else "Already on")
-        if fresh and settings["hotkey"] and not manners.hotkey_free(settings["hotkey"]):
+        if fresh and settings["hotkey"] in taken:
             ui.console.print(f"  [dim]Another app is using {settings['hotkey']}, so it won't stop the voice. Pick another:[/] tap hotkey {manners.free_hotkey('') or 'pause'}")
+        if fresh and settings["again_key"] in taken:
+            ui.console.print(f"  [dim]Another app is using {settings['again_key']}, so it won't repeat the last message. Pick another:[/] tap hotkey again ctrl+shift+f10")
 
 
 def cmd_stop(args):
@@ -339,7 +343,14 @@ def cmd_again(args):
 
 def cmd_mute(args):
     if args == ["off"]:
-        return cmd_unmute(args)
+        return cmd_unmute([])
+    if args[:1] == ["here"]:
+        if args[1:] == ["off"]:
+            return cmd_unmute(["here"])
+        until = time.time() + manners.parse_duration(" ".join(args[1:])) if args[1:] else manners.FOREVER
+        settings = save(muted_here=manners.mutes(load()) | {os.path.normcase(os.getcwd()): until})
+        ui.ok(f"{ui.folder_name(os.getcwd(), settings)} is muted until {ui.clock(until) if args[1:] else 'you run tap unmute here'}. Other projects carry on as usual")
+        return
     until = time.time() + manners.parse_duration(" ".join(args)) if args else manners.FOREVER
     save(mute_until=until)
     if watcher.running():
@@ -348,8 +359,22 @@ def cmd_mute(args):
 
 
 def cmd_unmute(args):
+    settings, folder = load(), os.getcwd()
+    muted = manners.mutes(settings)
+    if args == ["here"]:
+        ended = manners.mutes(settings, folder)  # run in a subfolder, it still ends the project's mute
+        save(muted_here={f: until for f, until in muted.items() if f not in ended})
+        names = " and ".join(ui.folder_name(f, settings) for f in ended)
+        ui.ok(f"{names} can speak again" if ended else f"{ui.folder_name(folder, settings)} wasn't muted")
+        if settings["mute_until"] > time.time():
+            ui.console.print("  [dim]Everything is still muted, though. To end that:[/] tap unmute")
+        return
+    if args:
+        raise UserError("To end a mute: tap unmute\nOnly for the folder you're in: tap unmute here")
     save(mute_until=0)
     ui.ok("Not muted. To hear the last thing you missed: tap again")
+    if muted:
+        ui.console.print(f"  [dim]Still muted by itself: {', '.join(ui.folder_name(f, settings) for f in muted)}. In that folder, run:[/] tap unmute here")
 
 
 def cmd_quiet(args):
@@ -369,11 +394,29 @@ def cmd_calls(args):
 
 
 def cmd_hotkey(args):
+    settings = load()
     if not args:
-        raise UserError(f"The key that stops it mid-sentence: {load()['hotkey'] or 'none'}. Change it with: tap hotkey ctrl+alt+x\nUse none with: tap hotkey off")
-    key = "" if args == ["off"] else "+".join(args).lower().replace("++", "+")
-    if key and not manners.hotkey_free(key):
-        raise UserError(f"Another app is already using {key}. Pick a different one")
+        raise UserError(f"The key that stops it mid-sentence: {settings['hotkey'] or 'none'}. Change it with: tap hotkey ctrl+alt+x\n"
+                        f"The key that repeats the last message: {settings['again_key'] or 'none'}. Change it with: tap hotkey again ctrl+alt+r\n"
+                        "Use none with: tap hotkey off, or tap hotkey again off")
+    again = args[0] == "again"
+    args = args[again:]
+    if not args:
+        raise UserError(f"The key that repeats the last message: {settings['again_key'] or 'none'}. Change it with: tap hotkey again ctrl+alt+r")
+    key = "" if args == ["off"] else re.sub(r"\++", "+", "+".join(args).lower())
+    if key:
+        same = lambda other: other and manners.parse_hotkey(other) == manners.parse_hotkey(key)
+        if same(settings["hotkey" if again else "again_key"]):
+            raise UserError(f"{key} already {'stops it talking' if again else 'repeats the last message'}. Pick a different one")
+        ours = same(settings["again_key"]) and watcher.running()  # it's taken, but by us
+        if not ours and not manners.hotkey_free(key):
+            raise UserError(f"Another app is already using {key}. Pick a different one")
+    if again:
+        save(again_key=key)
+        ui.ok(f"Press {key} to hear the last message again, from any app" if key else "No key for that. You can still use: tap again")
+        if key:
+            ui.console.print("  [dim]While tap is on, no other app can use that combination. To undo it:[/] tap hotkey again off")
+        return
     save(hotkey=key)
     ui.ok(f"Press {key} while it's talking to stop it" if key else "No hotkey. You can still use: tap hush")
 
@@ -428,8 +471,19 @@ def cmd_bubble(args):
         if words[1] == "on" and not settings["bubble"]:
             ui.console.print("  [dim]The bubble itself is off. Turn it on with:[/] tap bubble on")
         return
-    own = len(words) == 2 and re.fullmatch(r"#[0-9a-f]{6}", words[1])
-    if words[0] == "background" and len(words) == 2:
+    own, here = re.fullmatch(r"#[0-9a-f]{6}", words[-1]), os.getcwd()
+    project = speech.project_name(here)
+    if words[0] in ("color", "colour") and words[1:] in (["same"], ["each"]):
+        change["bubble_by_project"] = words[1] == "each"
+        if words[1] == "same":
+            change["colors_here"] = {}
+    elif words[0] in ("color", "colour") and words[1:2] == ["here"]:
+        mine, folder = dict(settings["colors_here"]), speech.project_folder(here, settings)
+        if len(words) != 3 or not (own or words[2] in bubble.COLORS or words[2] == "off"):
+            raise UserError(f"Choose a color for {project} with: tap bubble color here teal\nThe colors: {', '.join(bubble.COLORS)}, or your own like \"#3366ff\"\nBack to an automatic one: tap bubble color here off")
+        mine.pop(folder, None)
+        change["colors_here"] = mine | ({} if words[2] == "off" else {folder: words[2]})
+    elif words[0] == "background" and len(words) == 2:
         if not own and words[1] not in (*bubble.THEMES, "auto"):
             raise UserError('Give a color like: tap bubble background "#14213d", or choose dark, light or auto')
         change["bubble_theme"] = words[1]
@@ -446,10 +500,16 @@ def cmd_bubble(args):
                 change[setting] = word
     settings = save(bubble=True, **change)
     ui.ok("The bubble is on: " + ", ".join(settings[k].replace("-", " ") for k in ("bubble_at", "bubble_size", "bubble_theme", "bubble_color")) + ("" if settings["bubble_motion"] == "none" else f", {settings['bubble_motion']}"))
+    color = bubble.color_for(settings, here)
+    if "colors_here" in change or "bubble_by_project" in change:
+        ui.ok(f"{project} is {color}" if settings["bubble_by_project"] or settings["colors_here"] else f"Every project is {color}")
+    elif "bubble_color" in change and color != settings["bubble_color"]:
+        ui.console.print(f"  [dim]{project} has its own color, {color}. To change that one:[/] tap bubble color here {settings['bubble_color'] if settings['bubble_color'] in bubble.COLORS else 'teal'}")
+        color = settings["bubble_color"]  # show the one you asked for
     if bubble.full_screen():
         ui.console.print("  [dim]Something is full screen, so the bubble is staying away for now[/]")
-    voice, folder = voices_of(settings, os.getcwd())[0], os.getcwd()
-    with bubble.Bubble(settings, speech.project_name(folder), name_of(voice)) as b:
+    voice = voices_of(settings, here)[0]
+    with bubble.Bubble(settings | {"bubble_color": color}, project, name_of(voice)) as b:
         speech.speak(speech.fill("{you}, this is where you'll see what I'm saying.", settings), voice, settings, caption=b.say)
 
 
@@ -604,8 +664,13 @@ def cmd_doctor(args):
     hotkey = load()["hotkey"]
     if hotkey:
         check(manners.hotkey_free(hotkey), f"{hotkey} is free to stop it talking", "Another app is using it. Pick another with: tap hotkey " + (manners.free_hotkey("") or "pause"))
+    again = load()["again_key"]
+    if again and not watcher.running():  # while it's on, the key is taken by us
+        check(manners.hotkey_free(again), f"{again} is free to repeat the last message", "Another app is using it. Pick another with: tap hotkey again ctrl+shift+f10")
     reason = manners.quiet_reason(load())
     check(not reason, f"Not speaking right now: {reason}" if reason else "Not muted, and not in quiet hours", "Run: tap unmute, or tap quiet off")
+    if manners.mutes(load(), os.getcwd()):
+        check(False, "The folder you're in is muted", "Run: tap unmute here")
     log = LOG.read_text(encoding="utf-8", errors="replace").splitlines() if LOG.exists() else []
     spoken = [l for l in log if " speaking as " in l]
     errors = [l for l in log if " ERROR " in l]

@@ -29,6 +29,7 @@ def rows(s):
         ("If you've left the PC", "waits" if s["wait"] else "speaks", lambda s: cli.cmd_wait([pick("If you've left the PC:", [("Speak right away", "off"), ("Wait until I'm back", "on")])])),
         ("If you're looking at Claude", "stays quiet" if s["look"] else "speaks", lambda s: cli.cmd_look([pick("If you're already looking at Claude:", [("Stay quiet", "on"), ("Speak anyway", "off")])])),
         ("Key to stop it talking", s["hotkey"] or "none", hotkey),
+        ("Key to hear it again", s["again_key"] or "none", again_key),
         ("Starts with Claude Code", "yes" if hooks.enabled("autostart") else "no", lambda s: cli.cmd_autostart([pick("Start with Claude Code?", [("Yes", "on"), ("No", "off")])])),
     ]
 
@@ -102,9 +103,11 @@ def talking(s):
 
 
 def popup(s):
-    what = pick("Bubble:", [("Place", "place"), ("Size", "size"), ("Light or dark", "look"), ("Color", "color"), ("Background", "background"), ("Animation", "animation"), ("Turn it off", "off") if s["bubble"] else ("Turn it on", "on")])
+    what = pick("Bubble:", [("Place", "place"), ("Size", "size"), ("Light or dark", "look"), ("Color", "color"), ("A color for each project", "projects"), ("Background", "background"), ("Animation", "animation"), ("Turn it off", "off") if s["bubble"] else ("Turn it on", "on")])
     if what in ("on", "off"):
         return cli.cmd_bubble([what])
+    if what == "projects":
+        return cli.cmd_bubble(["color", pick("Colors:", [("A different one for each project", "each"), ("The same for all of them", "same")])])
     if what == "background":
         return cli.cmd_bubble(["background", typed("Background color, or dark, light or auto:", "#14213d").lower()])
     options = {"place": bubble.PLACES, "size": bubble.SIZES, "look": (*bubble.THEMES, "auto"), "color": bubble.COLORS, "animation": bubble.MOTIONS}[what]
@@ -124,6 +127,10 @@ def quiet(s):
 
 def hotkey(s):
     cli.cmd_hotkey([typed("Key to stop it talking, or off:", "ctrl+alt+x")])
+
+
+def again_key(s):
+    cli.cmd_hotkey(["again", typed("Key to hear the last message again, or off:", "ctrl+alt+r")])
 
 
 def run():

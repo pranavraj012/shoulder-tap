@@ -1,6 +1,6 @@
 # Everything it has
 
-The whole list on one page, as of version 1.4.0. For how to use something, follow its link.
+The whole list on one page, as of version 1.5.0. For how to use something, follow its link.
 
 ## What it tells you
 
@@ -30,6 +30,7 @@ Off until you turn it on. [More](guide.md#the-bubble)
 
 - Shows the words while they're spoken, with an animation that follows the voice
 - 6 places, 3 sizes, 5 animations, 7 colors or your own, dark, light, matching Windows, or your own background
+- A different color for each project, so you can tell who's talking
 - Click × to close it, or anywhere else on it to go to Claude
 - Hidden during full screen, then shows what you missed
 
@@ -48,8 +49,10 @@ Off until you turn it on. [More](guide.md#reply-by-voice)
 |---|---|
 | Quiet when Claude's window is at the front | Yes |
 | A key that stops it mid-sentence, from any app | Yes |
+| A key that repeats the last message, from any app | No |
 | Repeat the last message | When you ask |
 | Mute for a while | When you ask |
+| Mute one project | When you ask |
 | Quiet hours | No |
 | Wait until a call is over | No |
 | Wait until you're back at the PC | No |

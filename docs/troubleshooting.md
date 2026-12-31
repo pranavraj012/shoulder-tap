@@ -9,6 +9,7 @@
 | Is it on? | `tap` shows it. It turns off a couple of minutes after Claude Code closes. `tap autostart on` starts it every time |
 | Can you hear the test? | `tap test`. If not, look at the output device and volume in Windows |
 | Is it muted, or in quiet hours? | `tap` shows that too. `tap unmute`, `tap quiet off` |
+| Is only that project muted? | `tap` lists them. In its folder: `tap unmute here` |
 | Is it waiting for you? | `tap calls quiet` and `tap wait on` hold messages back |
 
 ## It didn't tell me about something
@@ -19,9 +20,11 @@
 - **There was no recap.** Claude Code writes one after 3 minutes away, in sessions with at least three turns, if Session recap is on in `/config`. Typing `/recap` always works.
 - **It's a cloud session.** Those don't run on your PC, so it can't hear about them.
 
-## The key doesn't stop it
+## The key doesn't work
 
-Another app may be using it. `tap hotkey ctrl+shift+f9` picks a different one, and `tap hush` always works. Some games keep every key to themselves.
+- **To stop it:** another app may be using the key. `tap hotkey ctrl+shift+f9` picks a different one, and `tap hush` always works.
+- **To hear it again:** it's off until you set one with `tap hotkey again ctrl+alt+r`. `tap again` always works.
+- **Only in one game?** A few games keep every key to themselves, so neither key works there. There's no way around that.
 
 ## The bubble doesn't appear
 

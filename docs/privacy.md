@@ -9,6 +9,7 @@ It is not watching you. Exactly what it looks at:
 | Is something full screen? | To keep the bubble off games and films, and show what you missed afterwards. Windows answers yes or no, not which app it is. | Off unless you run `tap bubble on` |
 | Is any app using the microphone? | To wait until your call is over. It asks Windows' sound system for a yes or no, and never listens. | Off unless you run `tap calls quiet` |
 | Was the stop key pressed? | Windows reports that one combination, only while it's talking. It can't see your other keys. | `tap hotkey off` |
+| Was the again key pressed? | Windows reports that one combination, for as long as tap is on. It can't see your other keys. | Off unless you run `tap hotkey again` |
 | Is the talk key held? | Checked for that key only, for 15 seconds after it speaks. | Off unless you run `tap talk on` |
 | The text on Claude Code's screen | To show your words, and to avoid touching anything else. Only when you can reply, and only that session. | Off unless you run `tap talk on` |
 | Claude Code's session files on your PC | To find recaps, and when a task began. | `tap stop` |
@@ -17,3 +18,5 @@ It is not watching you. Exactly what it looks at:
 Nothing is sent anywhere, except your voice if you turn on [replying by voice](guide.md#reply-by-voice). It only goes online to download the voices, and when you run `tap update`. Its log has times, voice names and errors, not what it said.
 
 The last message is kept in memory for `tap again`, and messages from full screen until they're shown. Neither is saved to disk.
+
+With the bubble on, it remembers which color each project got: the project's folder, the color, and when it last spoke. That's a small file on your PC, `colors.json`, and `tap bubble color same` stops it.

@@ -36,11 +36,15 @@ It stops a couple of minutes after you close Claude Code. To start it every time
 |---|---|
 | It to stop talking right now | Press `Ctrl+Alt+X`, or run `tap hush` |
 | To hear the last message again | `tap again` |
+| A key for that, even in a game | `tap hotkey again ctrl+alt+r` |
 | Silence for a while | `tap mute 1h` |
+| Silence from one project | `tap mute here`, in its folder. `tap unmute here` ends it |
 | No talking at night | `tap quiet 11pm-8am` |
 | It to wait while you're on a call | `tap calls quiet` |
 
 Quiet hours and waiting for calls are off unless you turn them on. If another app already uses that key, setup picks a free one, and `tap hotkey` changes it.
+
+The key that repeats a message is off unless you set one. While tap is on, no other app can use that combination.
 
 **Too chatty?** `tap detail short` keeps it to one line, and `tap detail chime` to a sound. `tap again` gives you the whole message either way.
 
@@ -48,7 +52,7 @@ Quiet hours and waiting for calls are off unless you turn them on. If another ap
 
 `tap bubble on` shows the words in a small window while it talks. Click the × to close it, or anywhere else on it to go to Claude's window. It never takes your typing, and stays hidden while anything is full screen. If you share your screen, others can see it.
 
-Place, size, colors and animation are all up to you: [how the bubble looks](customize.md#how-the-bubble-looks).
+Each project gets its own color, so you can tell who's talking at a glance. Place, size, colors and animation are all up to you: [how the bubble looks](customize.md#how-the-bubble-looks).
 
 <img src="bubbles.png" width="480" alt="Five bubbles with different colors and animations">
 
@@ -80,8 +84,10 @@ It always says which project it means, using the project's folder name, even whe
 
 - `tap project "Pizza Tracker"` gives a project a better name.
 - `tap here emma` gives it its own voice, so you know which one it is straight away.
+- `tap bubble color here teal` chooses its color in the bubble. Otherwise it picks one by itself.
+- `tap mute here` keeps it quiet while the others carry on.
 
-Run both inside the project's folder.
+Run these inside the project's folder.
 
 ## Use it with anything
 

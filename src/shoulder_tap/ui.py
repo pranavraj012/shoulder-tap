@@ -40,9 +40,11 @@ COMMANDS = [
         ("hush", "Stop talking now, or press the hotkey"),
         ("again", "Repeat the last message"),
         ("mute 1h", "Silence for a while"),
+        ("mute here", "Only this project. tap unmute here ends it"),
         ("quiet 11pm-8am", "Quiet hours, every day"),
         ("calls quiet", "Wait until your call is over"),
         ("hotkey ctrl+alt+x", "Choose the hotkey"),
+        ("hotkey again ctrl+alt+r", "A key that repeats the last message"),
     ]),
     ("Personality", [
         ("style", "See the ready-made styles"),
@@ -51,6 +53,7 @@ COMMANDS = [
         ("bubble on", "Show the words in a small window"),
         ("bubble large light", "Its place, size and look: tap bubble"),
         ("bubble wave", "What moves with the voice"),
+        ("bubble color here teal", "This project's color. They each get one"),
         ("bubble catchup off", "Don't show what I missed in full screen"),
         ("talk on", "Hold a key to reply by voice"),
         ("talk key mouse4", "Choose the key, or press it: tap talk key"),
@@ -101,7 +104,9 @@ TIPS = [  # (setting that makes it pointless, tip)
     ("bubble", "Want to see the words too? tap bubble on"),
     (None, "Want a different sound? tap chime"),
     (None, "Need an hour of peace? tap mute 1h"),
+    ("muted_here", "One project too chatty? tap mute here"),
     (None, "Missed what it said? tap again"),
+    ("again_key", "Missed it mid-game? tap hotkey again ctrl+alt+r"),
     ("projects", 'Folder has an odd name? tap project "My App"'),
     (None, "Waiting on a slow command? Put tap run in front of it"),
 ]
@@ -114,6 +119,11 @@ def tip(settings):
 def clock(at):
     then = datetime.fromtimestamp(at)
     return then.strftime("%H:%M" if then.date() == datetime.now().date() else "%a %H:%M")
+
+
+def folder_name(folder, settings):
+    """This exact folder, by the name you gave it or its own. Never the project around it."""
+    return settings["projects"].get(os.path.normcase(folder)) or os.path.basename(os.path.realpath(folder)) or folder  # realpath: saved in lower case
 
 
 def ok(message):
@@ -152,9 +162,14 @@ def bubble(settings):
         t.add_row(label, Text("  ").join(Text(n, style=f"bold {ACCENT}" if n == settings[key] else "dim") for n in names))
     t.add_row("", "")
     t.add_row("Now", "on" if settings["bubble"] else "off   turn on with tap bubble on")
+    if settings["bubble_by_project"]:
+        t.add_row("Projects", Text(f"a color each. This one: {looks.color_for(settings, os.getcwd())}"))
+    else:
+        t.add_row("Projects", Text(f"the same color, except the ones you chose. This one: {looks.color_for(settings, os.getcwd())}" if settings["colors_here"] else "all the same color"))
     t.add_row("After full screen", "shows what you missed" if settings["bubble_catch_up"] else "shows nothing")
     t.add_row("Change it", "tap bubble top-right large light")
     t.add_row("", 'tap bubble color teal, or your own: "#3366ff"')
+    t.add_row("", "tap bubble color here teal, for this project")
     t.add_row("", 'tap bubble wave')
     t.add_row("", 'tap bubble background "#14213d"')
     panel(t, "bubble")
@@ -168,6 +183,8 @@ def status(settings, on, hooks):
     muted = settings["mute_until"] > time.time()
     until = f"until {clock(settings['mute_until'])}" if settings["mute_until"] < manners.FOREVER else "until you run [bold]tap unmute[/]"
     t.add_row("Status", f"[bold yellow]● muted[/] {until}" if on and muted else "[bold green]● on[/]" if on else "[dim]○ off[/]   turn on with [bold]tap start[/]")
+    if quiet := manners.mutes(settings):
+        t.add_row("Muted projects", Text(", ".join(folder_name(f, settings) + (f" (until {clock(end)})" if end < manners.FOREVER else "") for f, end in quiet.items())))
     minutes = settings["done_after"]
     about = [name for name, wanted in (("recaps", settings["recaps"]), ("needs you", "needs" in hooks),
                                        (f"finished (after {minutes:g} min)", "done" in hooks)) if wanted]
@@ -190,6 +207,8 @@ def status(settings, on, hooks):
     t.add_row("Greetings", str(len(settings["greetings"])))
     if settings["hotkey"]:
         t.add_row("Stop it talking", settings["hotkey"])
+    if settings["again_key"]:
+        t.add_row("Hear it again", settings["again_key"])
     if settings["quiet"]:
         t.add_row("Quiet hours", " to ".join(settings["quiet"]))
     if settings["calls"]:
@@ -210,7 +229,7 @@ def essentials(settings):
         ("! tap start", "Turn it on. ! tap stop turns it off"),
         ("/recap", "Hear where things stand, any time"),
         (settings["hotkey"] or "! tap hush", "Stop it mid-sentence" + (", from any app" if settings["hotkey"] else "")),
-        ("! tap again", "Repeat the last message"),
+        (settings["again_key"] or "! tap again", "Repeat the last message" + (", from any app" if settings["again_key"] else "")),
         ("! tap mute 1h", "An hour of silence"),
         ("! tap puck", "Change voice. ! tap list shows them all"),
         ("! tap help", "Everything else"),

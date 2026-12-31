@@ -8,6 +8,8 @@ import ctypes, io, json, logging, math, re, subprocess, sys, time
 from ctypes import wintypes
 from pathlib import Path
 
+from . import store
+
 PLACES = ("bottom-right", "bottom-left", "top-right", "top-left", "bottom", "top")
 SIZES = {"small": 0.85, "normal": 1, "large": 1.3}
 THEMES = {"dark": ("#1f2226", "#f1efe9", "#8d949c"), "light": ("#fbfaf7", "#1f2226", "#666d75")}  # background, words, title
@@ -58,6 +60,46 @@ def appearance(settings):
     if own and contrast(looks[0], color) < 3:
         color = looks[1]  # it would disappear into the background
     return (SIZES[settings["bubble_size"]], *looks, color)
+
+
+def color_for(settings, folder, remember=False):
+    """The color for this project's bubble. The first project gets your usual one, and each new one a color no other has.
+
+    They're kept in a small file, so a project looks the same tomorrow. With more projects than colors,
+    a new one shares with the project that has been quiet the longest.
+    """
+    from .speech import project_folder
+    usual, chosen = settings["bubble_color"], settings["colors_here"]
+    if not folder:
+        return usual
+    project = project_folder(folder, settings)
+    if project in chosen:
+        return chosen[project]
+    if not settings["bubble_by_project"]:
+        return usual
+    path, given = store.DATA / "colors.json", {}
+    try:
+        given = {f: (str(color), float(at)) for f, (color, at) in json.loads(path.read_text(encoding="utf-8")).items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass  # none yet, or damaged: start over
+    seen = lambda color: appearance(settings | {"bubble_color": color})
+    colors = [c for c in ("", *COLORS) if c != usual and (c or usual) not in chosen.values()]  # "" is your usual one, even if you change it
+    colors = [c for c in colors if not c or seen(c)[4] != seen(c)[2]] or [""]  # not one that would vanish into your own background
+    color = given.get(project, ("?", 0))[0]
+    if color not in colors:
+        if not remember:
+            return usual
+        last = {c: max((at for f, (g, at) in given.items() if g == c and f != project), default=0) for c in colors}
+        color = min(colors, key=last.get)
+    if remember:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            part = path.with_suffix(".part")
+            part.write_text(json.dumps(given | {project: (color, time.time())}, ensure_ascii=False), encoding="utf-8")
+            part.replace(path)
+        except OSError:
+            logging.getLogger("shoulder_tap").exception("could not remember the project's color")
+    return color or usual
 
 
 def levels(clip):

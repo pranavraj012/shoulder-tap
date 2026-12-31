@@ -132,6 +132,8 @@ Turn it on with `tap bubble on`.
 | It bigger or smaller | `tap bubble large`, `tap bubble small` |
 | It light, or matching Windows | `tap bubble light`, `tap bubble auto` |
 | Another color | `tap bubble color teal`, or your own: `tap bubble color "#3366ff"` |
+| One project in a color you choose | `tap bubble color here teal`, in its folder |
+| Every project in one color | `tap bubble color same`. `tap bubble color each` undoes it |
 | Another background | `tap bubble background "#14213d"` |
 | Another animation | `tap bubble wave`. Also `bars`, `dots`, `ring` or `none` |
 | Several changes at once | `tap bubble top-right large light wave` |
@@ -142,6 +144,7 @@ With your own background, the words turn light or dark by themselves so you can 
 
 - **Places:** `bottom-right`, `bottom-left`, `top-right`, `top-left`, `bottom`, `top`. It always uses your main screen.
 - **Colors:** coral, teal, blue, green, gold, pink, gray, or your own. The color is used for the animation, the outline and the reply hint. If it would vanish into your own background, it turns light or dark instead.
+- **Each project gets its own color,** so you can tell who's talking at a glance. The first one to speak gets your usual color, and each new one gets a color that isn't taken. They keep it, even after a restart. With more projects than colors, some share.
 - **The animation** follows the real voice, and lies still in the pauses.
 
 ## Keys
@@ -149,9 +152,10 @@ With your own background, the words turn light or dark by themselves so you can 
 | Key | Normally | Change it |
 |---|---|---|
 | Stop it mid-sentence | Ctrl+Alt+X | `tap hotkey ctrl+shift+f9`, or `tap hotkey off` |
+| Hear the last message again | None | `tap hotkey again ctrl+alt+r`, or `tap hotkey again off` |
 | Hold to reply, once it's [turned on](guide.md#reply-by-voice) | Right Ctrl + Right Alt | `tap talk key`, then press the one you'd like |
 
-The stop key can be a combination, or `pause`, `insert` or an F key by itself. The reply key can be a right-hand key, a side mouse button (`mouse4`, `mouse5`), `menu`, `pause`, `insert` or an F key. Keys you type with are refused.
+The stop and again keys can be a combination, or `pause`, `insert` or an F key by itself. The reply key can be a right-hand key, a side mouse button (`mouse4`, `mouse5`), `menu`, `pause`, `insert` or an F key. Keys you type with are refused.
 
 ## One project at a time
 
@@ -219,7 +223,9 @@ They're in `%LOCALAPPDATA%\shoulder-tap\config.json`. Commands are safer, but yo
 | `calls` | `false` | Hold messages during calls | `tap calls` |
 | `quiet` | none | Quiet hours, like `["23:00", "08:00"]` | `tap quiet` |
 | `mute_until` | `0` | When a mute ends | `tap mute` |
+| `muted_here` | none | When a project's mute ends | `tap mute here` |
 | `hotkey` | `"ctrl+alt+x"` | Stops it mid-sentence | `tap hotkey` |
+| `again_key` | none | Repeats the last message | `tap hotkey again` |
 | `chime_on` | `true` | A sound before it speaks | `tap chime off` |
 | `chime` | `wooden` for all | The sound for each kind of message | `tap chime glow` |
 | `chime_volume` | `100` | 10 to 300 | `tap chime volume` |
@@ -228,6 +234,8 @@ They're in `%LOCALAPPDATA%\shoulder-tap\config.json`. Commands are safer, but yo
 | `bubble_size` | `"normal"` | `small`, `normal`, `large` | `tap bubble large` |
 | `bubble_theme` | `"dark"` | `dark`, `light`, `auto`, or a color for the background | `tap bubble light` |
 | `bubble_color` | `"coral"` | A name, or your own color | `tap bubble color` |
+| `bubble_by_project` | `true` | A color for each project | `tap bubble color same` |
+| `colors_here` | none | A color you chose for a project | `tap bubble color here` |
 | `bubble_motion` | `"bars"` | `bars`, `wave`, `dots`, `ring`, `none` | `tap bubble wave` |
 | `bubble_catch_up` | `true` | Show what you missed in full screen | `tap bubble catchup` |
 | `talk` | `false` | Hold a key to reply. Turn it on with the command, which explains what's sent | `tap talk on` |

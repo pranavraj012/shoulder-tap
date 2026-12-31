@@ -68,6 +68,27 @@ def fill(greeting, settings, project=None, you=None):
     return re.sub(r"(^|[.!?]\s+)([a-z])", lambda m: m[1] + m[2].upper(), text)
 
 
+def project_folder(cwd, settings):
+    """The one folder that stands for this project, wherever in it Claude is working."""
+    named, folder = settings["projects"], os.path.normcase(cwd.rstrip("\\/"))
+    while folder and folder != os.path.dirname(folder):
+        if folder in named:
+            return folder
+        folder = os.path.dirname(folder)
+    return os.path.normcase(_root(cwd))
+
+
+def _root(cwd):
+    """The folder with .git in it, or else this one."""
+    cwd = re.split(r"[\\/]\.claude[\\/]worktrees[\\/]", cwd)[0].rstrip("\\/")  # a worktree belongs to its project
+    folder, home = cwd, os.path.normcase(os.path.expanduser("~"))
+    while folder != os.path.dirname(folder) and os.path.normcase(folder) != home:
+        if os.path.exists(os.path.join(folder, ".git")):
+            return folder
+        folder = os.path.dirname(folder)
+    return cwd
+
+
 def project_name(cwd):
     """The name you gave this folder, or else the project's own folder name.
 
@@ -76,16 +97,9 @@ def project_name(cwd):
     """
     if name := for_folder(load()["projects"], cwd):
         return name
-    cwd = re.split(r"[\\/]\.claude[\\/]worktrees[\\/]", cwd)[0].rstrip("\\/")  # a worktree belongs to its project
-    home = os.path.normcase(os.path.expanduser("~"))
-    if os.path.normcase(cwd) == home:
+    cwd = _root(cwd)
+    if os.path.normcase(cwd) == os.path.normcase(os.path.expanduser("~")):
         return "your home folder"
-    folder = cwd
-    while folder != os.path.dirname(folder) and os.path.normcase(folder) != home:
-        if os.path.exists(os.path.join(folder, ".git")):
-            cwd = folder
-            break
-        folder = os.path.dirname(folder)
     return re.sub(r"[-_]+", " ", re.split(r"[\\/]", cwd)[-1]).strip() or "your session"
 
 

@@ -1,5 +1,5 @@
 """When to keep quiet, and how to be interrupted."""
-import ctypes, logging, re, threading
+import ctypes, logging, os, re, threading, time
 from ctypes import wintypes
 from datetime import datetime
 
@@ -55,6 +55,15 @@ def quiet_reason(settings, now=None):
         if (start <= clock < end) if start < end else (clock >= start or clock < end):
             return "quiet hours"
     return None
+
+
+def mutes(settings, folder=None, now=None):
+    """{folder: when it ends} for the folders muted right now. Given a folder, only the ones it's in."""
+    active = {f: until for f, until in settings["muted_here"].items() if until > (now or time.time())}
+    if folder is None:
+        return active
+    inside = lambda path: os.path.normcase(path).rstrip("\\/") + "\\"
+    return {f: until for f, until in active.items() if folder and inside(folder).startswith(inside(f))}
 
 
 def on_a_call():
@@ -117,7 +126,7 @@ def on_a_call():
                 ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(table[2])(thing)
 
 
-# --- the hotkey ------------------------------------------------------------------
+# --- the hotkeys -----------------------------------------------------------------
 
 def parse_hotkey(text):
     """(modifiers, key code) for something like "ctrl+alt+x"."""
@@ -182,3 +191,44 @@ class Interruptible:
                 break
         if registered:
             user.UnregisterHotKey(None, 1)
+
+
+class AgainKey:
+    """The key that repeats the last message. Sets .pressed, however often you press it.
+
+    You may want it at any moment, so it's ours for as long as tap is on. That's why it's
+    off until you choose one. Windows reports that one combination and no other keys.
+    """
+    RETRY = 5  # seconds before asking again for a key another app has
+
+    def __init__(self):
+        self.key, self.pressed, self.done = "", threading.Event(), threading.Event()
+
+    def use(self, key):
+        """Switch to this key, or to none with "". Does nothing if it's already in use."""
+        if key == self.key:
+            return
+        self.key = key
+        self.done.set()  # lets go of the one before
+        if not key:
+            return
+        try:
+            combination = parse_hotkey(key)
+        except UserError:
+            logging.getLogger("shoulder_tap").warning("again_key isn't a key it knows: %s", key)
+            return
+        self.done = threading.Event()
+        threading.Thread(target=self._listen, args=(key, combination, self.done), daemon=True).start()
+
+    def _listen(self, key, combination, done):
+        user, message, warned = _user32(), wintypes.MSG(), False
+        while not user.RegisterHotKey(None, 1, 0x4000 | combination[0], combination[1]):  # 0x4000: ignore repeats
+            if not warned:
+                logging.getLogger("shoulder_tap").warning("another app is using %s", key)
+            warned = True
+            if done.wait(self.RETRY):
+                return
+        while not done.wait(0.05):
+            if user.PeekMessageW(ctypes.byref(message), None, 0x312, 0x312, 1):
+                self.pressed.set()
+        user.UnregisterHotKey(None, 1)
