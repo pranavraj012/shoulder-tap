@@ -237,7 +237,7 @@ They're in `%LOCALAPPDATA%\shoulder-tap\config.json`. Commands are safer, but yo
 | `bubble_by_project` | `true` | A color for each project | `tap bubble color same` |
 | `colors_here` | none | A color you chose for a project | `tap bubble color here` |
 | `bubble_motion` | `"bars"` | `bars`, `wave`, `dots`, `ring`, `none` | `tap bubble wave` |
-| `bubble_catch_up` | `true` | Show what you missed in full screen | `tap bubble catchup` |
+| `after_full_screen` | `false` | Show what was said during full screen | `tap bubble catchup` |
 | `talk` | `false` | Hold a key to reply. Turn it on with the command, which explains what's sent | `tap talk on` |
 | `talk_key` | `"rightctrl+rightalt"` | Which key | `tap talk key` |
 

@@ -28,7 +28,7 @@
 
 ## The bubble doesn't appear
 
-It stays away while anything is full screen, and shows what you missed afterwards. Otherwise, check that `tap bubble` says it's on.
+It stays away while anything is full screen. Otherwise, check that `tap bubble` says it's on.
 
 ## Holding the key to reply does nothing
 

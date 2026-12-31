@@ -914,10 +914,12 @@ def test_catching_up_after_full_screen():
 
 
 def test_catch_up_setting(sandbox):
+    store.save(bubble_catch_up=True)  # left over from 1.5.0 and before, when it was on by default
+    assert not store.load()["after_full_screen"]
     cli.cmd_bubble(["catchup", "off"])
-    assert not store.load()["bubble_catch_up"] and not store.load()["bubble"]
+    assert not store.load()["after_full_screen"] and not store.load()["bubble"]
     cli.cmd_bubble(["catchup", "on"])
-    assert store.load()["bubble_catch_up"]
+    assert store.load()["after_full_screen"]
     with pytest.raises(store.UserError):
         cli.cmd_bubble(["catchup"])
 

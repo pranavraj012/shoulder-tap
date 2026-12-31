@@ -229,7 +229,7 @@ def watch(stay=False):
                 turn += 1
                 detail = "full" if say.asked else settings["detail"]
                 text = shorten(say.kind, say.opening, say.rest) if detail == "short" else f"{say.opening} {say.rest}".strip()
-                hidden = settings["bubble"] and settings["bubble_catch_up"] and not say.asked and full_screen()
+                hidden = settings["bubble"] and settings["after_full_screen"] and not say.asked and full_screen()
                 log.info("chime" if detail == "chime" else f"speaking as {voice}")  # never what it says
                 look = settings
                 if settings["bubble"]:  # a script's message can come from any folder, so it doesn't use up a color
@@ -247,6 +247,8 @@ def watch(stay=False):
                     log.info("told to stop")
                 elif hidden:  # stopping it means you heard it
                     missed.add(key, shorten(say.kind, say.opening, say.rest), say.pid)
+            if not settings["after_full_screen"]:
+                missed.lines.clear()  # turned off since
             if missed.lines and missed.due(full_screen() or idle_seconds() > HERE_SECONDS or talking(), time.monotonic()):
                 log.info("showing what was said during full screen")
                 missed.show(settings)

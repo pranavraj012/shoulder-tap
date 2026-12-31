@@ -5,8 +5,8 @@ It is not watching you. Exactly what it looks at:
 | What | Why | Turn it off |
 |---|---|---|
 | Is Claude's window at the front? | To stay quiet if you're already looking. It's checked once, when Claude needs you or finishes, and while the bubble is waiting for a reply. The answer is yes or no: it doesn't read which other app you're using, or any window title. | `tap look off` |
-| How long since the mouse or keyboard was touched? | To hold messages until you're back, and to show what you missed in full screen once you're there to see it. Only the time, never what you typed. | Off unless you run `tap wait on` or `tap bubble on` |
-| Is something full screen? | To keep the bubble off games and films, and show what you missed afterwards. Windows answers yes or no, not which app it is. | Off unless you run `tap bubble on` |
+| How long since the mouse or keyboard was touched? | To hold messages until you're back, and to show what you missed in full screen once you're there to see it. Only the time, never what you typed. | Off unless you run `tap wait on` or `tap bubble catchup on` |
+| Is something full screen? | To keep the bubble off games and films, and show what was said afterwards if you asked for that. Windows answers yes or no, not which app it is. | Off unless you run `tap bubble on` |
 | Is any app using the microphone? | To wait until your call is over. It asks Windows' sound system for a yes or no, and never listens. | Off unless you run `tap calls quiet` |
 | Was the stop key pressed? | Windows reports that one combination, only while it's talking. It can't see your other keys. | `tap hotkey off` |
 | Was the again key pressed? | Windows reports that one combination, for as long as tap is on. It can't see your other keys. | Off unless you run `tap hotkey again` |

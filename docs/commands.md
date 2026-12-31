@@ -211,10 +211,10 @@ Shows what it's saying in a small window. Off unless you turn it on.
 | `tap bubble background "#14213d"` | Your own background. The words stay readable |
 | `tap bubble wave` | What moves with the voice: bars, wave, dots, ring or none |
 | `tap bubble top large light wave` | Several at once |
-| `tap bubble catchup off` | Don't show what you missed during full screen |
+| `tap bubble catchup on` | After full screen, show what was said. Off unless you turn it on |
 | `tap bubble off` |  |
 
-Each project gets its own color, starting with your usual one, and keeps it. Click the × to close it, which also stops it talking. Click anywhere else on it to go to Claude's window. It never takes your typing, and stays hidden while anything is full screen. You still hear it then, and the bubble shows what was said once you're back. If you share your screen, others can see it.
+Each project gets its own color, starting with your usual one, and keeps it. Click the × to close it, which also stops it talking. Click anywhere else on it to go to Claude's window. It never takes your typing, and stays hidden while anything is full screen. You still hear it then. If you share your screen, others can see it.
 
 ### tap talk
 

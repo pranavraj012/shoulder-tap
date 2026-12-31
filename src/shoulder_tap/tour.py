@@ -36,7 +36,7 @@ def see(settings):
     if not settings["bubble"] and ask("confirm", "Keep the bubble on?", default=True):
         settings = save(bubble=True)
     if settings["bubble"]:
-        ui.console.print("  [dim]During full screen you only hear it. The bubble shows what you missed once you're back.[/]")
+        ui.console.print("  [dim]During full screen you only hear it. To see what was said once you're back: tap bubble catchup on[/]")
     return settings
 
 

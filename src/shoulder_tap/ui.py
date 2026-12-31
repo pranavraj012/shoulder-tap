@@ -54,7 +54,7 @@ COMMANDS = [
         ("bubble large light", "Its place, size and look: tap bubble"),
         ("bubble wave", "What moves with the voice"),
         ("bubble color here teal", "This project's color. They each get one"),
-        ("bubble catchup off", "Don't show what I missed in full screen"),
+        ("bubble catchup on", "After full screen, show what was said"),
         ("talk on", "Hold a key to reply by voice"),
         ("talk key mouse4", "Choose the key, or press it: tap talk key"),
         ("chime", "The sound before it speaks. See them all"),
@@ -166,7 +166,7 @@ def bubble(settings):
         t.add_row("Projects", Text(f"a color each. This one: {looks.color_for(settings, os.getcwd())}"))
     else:
         t.add_row("Projects", Text(f"the same color, except the ones you chose. This one: {looks.color_for(settings, os.getcwd())}" if settings["colors_here"] else "all the same color"))
-    t.add_row("After full screen", "shows what you missed" if settings["bubble_catch_up"] else "shows nothing")
+    t.add_row("After full screen", "shows what you missed" if settings["after_full_screen"] else "shows nothing")
     t.add_row("Change it", "tap bubble top-right large light")
     t.add_row("", 'tap bubble color teal, or your own: "#3366ff"')
     t.add_row("", "tap bubble color here teal, for this project")

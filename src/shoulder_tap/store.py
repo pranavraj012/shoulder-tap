@@ -49,7 +49,7 @@ DEFAULTS = {
     "bubble_by_project": True,  # a color for each project, starting with bubble_color
     "colors_here": {},  # folder -> a color you chose for that project
     "bubble_motion": "bars",  # what moves with the voice: see MOTIONS in bubble.py
-    "bubble_catch_up": True,  # after full screen, show what was said meanwhile
+    "after_full_screen": False,  # show what was said meanwhile. Was bubble_catch_up, on by default: the new name turns it off for everyone
     "talk": False,  # hold a key to reply, using Claude Code's own dictation
     "talk_key": "rightctrl+rightalt",
     "voices_here": {},  # folder -> voice or voices

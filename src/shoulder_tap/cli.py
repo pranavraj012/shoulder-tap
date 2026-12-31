@@ -465,8 +465,8 @@ def cmd_bubble(args):
     words = [a.lower() for a in args]
     if words[0] in ("catchup", "catch-up"):
         if words[1:] not in (["on"], ["off"]):
-            raise UserError(f"Catching up after full screen is {'on' if settings['bubble_catch_up'] else 'off'}. Change it with: tap bubble catchup on, or off")
-        save(bubble_catch_up=words[1] == "on")
+            raise UserError(f"Catching up after full screen is {'on' if settings['after_full_screen'] else 'off'}. Change it with: tap bubble catchup on, or off")
+        save(after_full_screen=words[1] == "on")
         ui.ok("After full screen, the bubble will show what you missed" if words[1] == "on" else "Nothing will pop up after full screen")
         if words[1] == "on" and not settings["bubble"]:
             ui.console.print("  [dim]The bubble itself is off. Turn it on with:[/] tap bubble on")

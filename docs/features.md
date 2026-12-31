@@ -1,6 +1,6 @@
 # Everything it has
 
-The whole list on one page, as of version 1.5.0. For how to use something, follow its link.
+The whole list on one page, as of version 1.5.1. For how to use something, follow its link.
 
 ## What it tells you
 
@@ -32,7 +32,7 @@ Off until you turn it on. [More](guide.md#the-bubble)
 - 6 places, 3 sizes, 5 animations, 7 colors or your own, dark, light, matching Windows, or your own background
 - A different color for each project, so you can tell who's talking
 - Click × to close it, or anywhere else on it to go to Claude
-- Hidden during full screen, then shows what you missed
+- Hidden during full screen. It can show what was said once you're back, if you turn that on
 
 ## Replying
 

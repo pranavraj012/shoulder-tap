@@ -60,7 +60,9 @@ Each project gets its own color, so you can tell who's talking at a glance. Plac
 
 You still hear the chime and the voice. The bubble stays away, so it never covers what you're doing, and hold to talk is off.
 
-**When you come back**, the bubble shows what was said while you were full screen: the latest message for each project, up to three. Click it to go to Claude. This needs `tap bubble on`, and `tap bubble catchup off` turns it off.
+**Missed something?** `tap again` repeats the last message. You can also [set a key for it](#keep-it-quiet), which works in most games.
+
+**Want a summary when you come back?** `tap bubble catchup on` shows what was said while you were full screen: the latest message for each project, up to three. Click it to go to Claude. It's off unless you turn it on.
 
 - **What counts:** games, films, slideshows, and usually a browser video in full screen. A maximized window doesn't.
 - **Borderless games** may not count, because Windows doesn't always report them. If the bubble appears over one, run `tap bubble off` before you play. You'll still hear the voice.

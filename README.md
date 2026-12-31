@@ -81,7 +81,7 @@ Then these are the ones worth remembering:
 - **[Your name, said properly](docs/customize.md#names-and-pronunciation).** `tap name Siobhan shi-VAWN`. It works for projects too.
 - **[A voice and a color for each project](docs/guide.md#several-projects-at-once).** `tap here emma`, inside its folder. The bubble picks the colors by itself.
 - **[A key to hear it again](docs/guide.md#keep-it-quiet),** even in a full-screen game. `tap hotkey again ctrl+alt+r`
-- **[A small window with the words](docs/guide.md#the-bubble).** It also shows what you missed during a full-screen game or film.
+- **[A small window with the words](docs/guide.md#the-bubble).** It stays out of the way of full-screen games and films.
 - **[Replying by voice](docs/guide.md#reply-by-voice).** Hold a key, talk, let go. Off unless you turn it on, and the one thing that sends anything out: your voice, to Anthropic.
 - **[Quiet hours, and waiting while you're on a call](docs/guide.md#keep-it-quiet).** Both off until you ask.
 - **[Any other command](docs/guide.md#use-it-with-anything).** `tap run npm test` tells you how it ended.
